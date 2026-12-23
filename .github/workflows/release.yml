@@ -1,0 +1,44 @@
+# Baut bei jedem Versions-Tag (v…) EXE und ZIP, prüft beide und legt sie als Release ab
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.1
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run paket
+      - name: EXE zur Probe starten
+        shell: pwsh
+        run: |
+          $env:VAULT_HOME = "$env:RUNNER_TEMP\vault"; $env:VAULT_PORT = '8107'
+          $p = Start-Process release\VaultProtocol.exe -PassThru
+          $ok = $false
+          foreach ($i in 1..60) {
+            try { if ((Invoke-WebRequest http://localhost:8107/ -TimeoutSec 2).Content -match 'Vault') { $ok = $true; break } } catch { }
+            Start-Sleep 1
+          }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not $ok) { throw 'Die EXE liefert das Spiel nicht aus.' }
+      - name: Release anlegen
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $sums = Get-FileHash release\VaultProtocol.exe, release\VaultProtocol.zip | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" }
+          $notes = @(
+            '**VaultProtocol.exe** herunterladen und doppelklicken (Windows 10/11, 64 Bit). Die Datei ist nicht signiert, SmartScreen kann deshalb warnen: „Weitere Informationen“ > „Trotzdem ausführen“.', '',
+            '**VaultProtocol.zip** enthält dasselbe Spiel für den Browser, Anleitung in der `LIESMICH.txt`.', '',
+            'Der Koop funktioniert nur im selben Netzwerk.', '', 'SHA-256:', '```') + $sums + '```'
+          $notes | Out-File notes.md -Encoding utf8
+          gh release create $env:GITHUB_REF_NAME release/VaultProtocol.exe release/VaultProtocol.zip --title "Vault Protocol $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file notes.md
