@@ -1,0 +1,124 @@
+/* Werkstatt im Stil „Schwerlast“: #141516, #303234, #5a5d61, #ffd400, #ffffff, #a5a8ac, #e5341d */
+#armory-overlay { position: fixed; inset: 0; z-index: 130; display: grid; grid-template: minmax(0, 1fr) auto / clamp(236px, 20vw, 340px) minmax(0, 1fr) clamp(272px, 23vw, 380px); background: #141516; color: #fff; font: 500 19px/1.2 'Barlow Condensed', 'Arial Narrow', sans-serif; user-select: none; overflow: hidden; }
+#armory-overlay * { box-sizing: border-box; border-radius: 0; }
+#armory-overlay h1, #armory-overlay h2, #armory-overlay h3, #armory-overlay p { margin: 0; }
+#armory-overlay button { font: 700 19px/1.1 'Barlow Condensed', 'Arial Narrow', sans-serif; border: 0; color: #fff; background: #303234; cursor: pointer; }
+#armory-overlay button:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+
+.ar-list { display: flex; flex-direction: column; min-height: 0; border-right: 10px solid; border-image: repeating-linear-gradient(-45deg, #ffd400 0 14px, #141516 14px 28px) 10; }
+.ar-list h1 { padding: 18px 20px 10px; font-size: clamp(38px, 3.4vw, 56px); line-height: 0.9; font-weight: 800; text-transform: uppercase; }
+.ar-weapons { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5a5d61 #141516; }
+.ar-weapons h3 { padding: 12px 20px 3px; font-size: 18px; font-weight: 700; color: #a5a8ac; }
+#armory-overlay .ar-weapon { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; column-gap: 12px; width: 100%; padding: 5px 14px 5px 16px; background: #141516; text-align: left; }
+.ar-weapon canvas { grid-row: span 2; width: 96px; height: 38px; }
+.ar-weapon strong { font-size: 23px; line-height: 1; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ar-weapon span { font-size: 17px; font-weight: 500; color: #a5a8ac; }
+.ar-weapon.mine span { color: #ffd400; }
+#armory-overlay .ar-weapon:hover { background: #26282a; }
+#armory-overlay .ar-weapon.on { background: #ffd400; color: #141516; }
+.ar-weapon.on span, .ar-weapon.on.mine span { color: #141516; }
+
+.ar-main { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #303234; }
+.ar-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.ar-canvas:active { cursor: grabbing; }
+.ar-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ar-lines polyline { fill: none; stroke: #fff; stroke-width: 1.5; opacity: 0.7; }
+.ar-lines rect { fill: rgba(20, 21, 22, 0.55); stroke: #ffd400; stroke-width: 3; pointer-events: all; cursor: pointer; }
+.ar-lines .over { stroke: #ffd400; opacity: 1; }
+.ar-lines rect.over { fill: #ffd400; }
+.ar-lines .on { stroke: #ffd400; opacity: 1; stroke-width: 3; }
+.ar-lines rect.on { fill: #ffd400; stroke: #141516; }
+#armory-overlay .ar-tag { position: absolute; left: 0; top: 0; padding: 6px 12px 7px; background: #141516; text-align: left; white-space: nowrap; }
+.ar-tag b { display: block; font-size: 21px; line-height: 1; font-weight: 800; }
+.ar-tag span { font-size: 17px; font-weight: 500; color: #c9ccd0; }
+#armory-overlay .ar-tag.over, #armory-overlay .ar-tag.on { background: #ffd400; color: #141516; }
+.ar-tag.over span, .ar-tag.on span { color: #141516; }
+
+.ar-head { position: absolute; left: 0; right: 0; top: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 20px; padding: 12px 18px 12px 22px; background: rgba(20, 21, 22, 0.88); pointer-events: none; }
+.ar-head h2 { font-size: clamp(36px, 3.4vw, 56px); line-height: 0.95; font-weight: 800; text-transform: uppercase; white-space: nowrap; }
+.ar-head p { font-size: 18px; color: #c9ccd0; max-width: 46ch; }
+.ar-carry { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+.ar-carry em { font-style: normal; font-size: 17px; color: #c9ccd0; max-width: 13ch; line-height: 1.05; }
+#armory-overlay .ar-carry button { padding: 12px 16px; font-size: 20px; }
+#armory-overlay .ar-carry button:hover, #armory-overlay .ar-carry .yes { background: #ffd400; color: #141516; }
+
+.ar-strip { position: absolute; left: 0; right: 0; bottom: 0; display: none; grid-template-columns: 1fr auto; background: #141516; }
+.ar-strip.open { display: grid; }
+.ar-strip h3 { padding: 10px 20px 6px; font-size: 26px; line-height: 1; font-weight: 800; text-transform: uppercase; }
+#armory-overlay .ar-close { padding: 0 20px; font-size: 19px; }
+#armory-overlay .ar-close:hover { background: #ffd400; color: #141516; }
+.ar-cards { grid-column: 1 / -1; display: flex; gap: 8px; padding: 6px 20px 14px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #5a5d61 #141516; }
+#armory-overlay .ar-card { flex: none; display: flex; flex-direction: column; width: 178px; padding: 0 0 8px; text-align: left; background: #303234; }
+#armory-overlay .skins .ar-card { width: 132px; }
+.ar-card p { order: 2; padding: 4px 11px 0; font-size: 16px; line-height: 1.15; font-weight: 500; color: #c9ccd0; min-height: 60px; }
+.ar-card p b { font-weight: 700; color: #fff; }
+.ar-card strong { order: 1; padding: 8px 11px 0; font-size: 21px; line-height: 1; font-weight: 800; }
+.ar-card em { order: 3; margin-top: auto; padding: 4px 11px 0; font-style: normal; font-size: 18px; font-weight: 700; color: #ffd400; }
+.ar-card .sw { order: 0; height: 62px; background: #5a5d61 center / cover; }
+.ar-card .sw-none { background: repeating-linear-gradient(-45deg, #5a5d61 0 8px, #494c50 8px 16px); }
+#armory-overlay .ar-card:hover { background: #46494d; }
+#armory-overlay .ar-card.on { background: #ffd400; color: #141516; }
+.ar-card.on p, .ar-card.on p b, .ar-card.on em { color: #141516; }
+
+.ar-side { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5a5d61 #141516; }
+.ar-money { padding: 14px 20px 8px; }
+.ar-money b { display: block; font-size: 42px; line-height: 1; font-weight: 800; color: #ffd400; }
+.ar-money span { font-size: 17px; color: #c9ccd0; }
+.ar-stats { padding: 4px 20px 10px; }
+.st { display: grid; grid-template-columns: 1fr auto; padding-top: 5px; line-height: 1.1; }
+.st b { font-weight: 700; }
+.st b.up { color: #ffd400; }
+.st b.down { color: #ff7a66; }
+.st i { grid-column: 1 / -1; position: relative; height: 7px; margin-top: 2px; background: #303234; }
+.st u { position: absolute; left: 0; top: 0; bottom: 0; background: #fff; }
+.st u.up { background: #ffd400; }
+.st u.down { background: #e5341d; }
+.ar-stats p { padding-top: 8px; font-size: 17px; color: #c9ccd0; }
+.ar-picture { display: block; width: 100%; aspect-ratio: 1 / 0.62; background: #000; }
+.ar-reticle { padding: 8px 20px 4px; }
+.ar-reticle p { font-size: 17px; color: #c9ccd0; }
+.rt-shapes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+#armory-overlay .rt-shapes button { padding: 0; height: 36px; display: grid; place-items: center; background: #55595d; }
+.rt-shapes canvas { width: 30px; height: 30px; }
+#armory-overlay .rt-shapes .on { background: #303234; box-shadow: inset 0 0 0 3px #ffd400; }
+.rt-row { display: flex; gap: 4px; margin-top: 6px; }
+#armory-overlay .rt-color { flex: 1; height: 26px; border: 3px solid #141516; outline: 1px solid #5a5d61; outline-offset: -1px; }
+#armory-overlay .rt-color.on { border-color: #ffd400; }
+#armory-overlay .rt-size { flex: 1; padding: 7px 0; font-size: 18px; }
+#armory-overlay .rt-size.on { background: #ffd400; color: #141516; }
+.ar-mut { margin-top: auto; padding: 12px 20px 16px; }
+.ar-mut h3 { font-size: 23px; line-height: 1; font-weight: 800; }
+.ar-mut p { padding: 4px 0 8px; font-size: 17px; color: #c9ccd0; }
+#armory-overlay .ar-mut button { width: 100%; padding: 10px; }
+#armory-overlay .ar-mut button:hover, #armory-overlay .ar-mut .on { background: #ffd400; color: #141516; }
+
+.ar-cart { grid-column: 1 / -1; display: flex; align-items: stretch; min-height: 66px; background: #303234; }
+.ar-items { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-content: center; gap: 5px; max-height: 108px; overflow-y: auto; padding: 8px 16px; }
+.ar-items p { color: #c9ccd0; }
+.ar-items span { display: flex; align-items: center; gap: 8px; padding-left: 11px; background: #141516; white-space: nowrap; }
+.ar-items span b { color: #ffd400; }
+#armory-overlay .ar-items button { width: 32px; height: 32px; font-size: 23px; background: #141516; }
+#armory-overlay .ar-items button:hover { background: #e5341d; }
+.ar-note { align-self: center; max-width: 24ch; padding: 0 16px; font-weight: 700; }
+.ar-note.bad { color: #ff9a8a; }
+#armory-overlay .ar-back { padding: 0 28px; font-size: 24px; background: #5a5d61; }
+#armory-overlay .ar-back:hover { background: #fff; color: #141516; }
+#armory-overlay .ar-pay { padding: 0 32px; font-size: 26px; font-weight: 800; background: #ffd400; color: #141516; }
+#armory-overlay .ar-pay:disabled { background: #46494d; color: #a5a8ac; cursor: default; }
+
+/* Schießstand: nur noch die 3D-Fläche, bildschirmfüllend */
+#armory-overlay.testing > :not(.ar-main), #armory-overlay.testing .ar-main > :not(.ar-canvas) { display: none; }
+#armory-overlay.testing { grid-template: 1fr / 1fr; }
+.arm-trial { position: fixed; inset: 0; z-index: 131; pointer-events: none; color: #fff; font: 500 20px/1.2 'Barlow Condensed', 'Arial Narrow', sans-serif; }
+.tr-cross { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; background: #fff; outline: 1px solid #141516; }
+.tr-last { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); padding: 6px 16px; background: #ffd400; color: #141516; font-size: 25px; font-weight: 800; white-space: nowrap; }
+.tr-last:empty { display: none; }
+.tr-box { position: absolute; right: 0; bottom: 8vh; min-width: 210px; padding: 12px 26px 14px 20px; background: #141516; text-align: right; }
+.tr-box strong { display: block; font-size: 24px; font-weight: 800; }
+.tr-box b { display: block; font-size: 46px; line-height: 1; font-weight: 800; color: #ffd400; }
+.tr-keys { position: absolute; left: 0; right: 0; bottom: 0; padding: 9px 24px; background: #141516; }
+.tr-keys b { margin-left: 16px; color: #ffd400; }
+.tr-keys b:first-child { margin-left: 0; }
+
+@media (max-width: 1180px) { .ar-head { grid-template-columns: auto auto; } .ar-head p { grid-row: 2; grid-column: 1 / -1; max-width: none; } .ar-carry { justify-content: flex-end; } }
+@media (max-height: 760px) { .ar-mut p { display: none; } .ar-money { padding-top: 8px; } .st { padding-top: 2px; } .ar-card p { min-height: 44px; } }

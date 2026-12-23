@@ -1,0 +1,10 @@
+#help-ask { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; background: rgb(0 0 0 / 0.6); color: #fff; font: 500 24px/1.25 'Barlow Condensed', 'Arial Narrow', sans-serif; }
+#help-ask > div { width: min(680px, 92vw); background: #141516; border-top: 10px solid; border-image: repeating-linear-gradient(-45deg, #ffd400 0 14px, #141516 14px 28px) 10; }
+#help-ask svg { display: block; width: 100%; background: #1d1f22; font: 700 27px 'Barlow Condensed', 'Arial Narrow', sans-serif; }
+#help-ask h2 { margin: 22px 28px 4px; font-size: 42px; line-height: 1; font-weight: 800; text-transform: uppercase; }
+#help-ask p { margin: 0 28px 22px; min-height: 2.5em; }
+#help-ask footer { display: flex; align-items: center; gap: 4px; }
+#help-ask button { flex: 1; padding: 18px 10px; border: 0; background: #2b2e33; color: #fff; font: inherit; font-size: 28px; font-weight: 700; cursor: pointer; }
+#help-ask button.on { background: #ffd400; color: #141516; }
+#help-ask button:hover, #help-ask button:focus-visible { background: #fff; color: #141516; outline: none; }
+#help-ask i { padding: 0 20px; font-style: normal; color: #b9bdc3; }
