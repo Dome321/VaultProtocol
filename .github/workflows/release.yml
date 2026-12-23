@@ -16,7 +16,8 @@ jobs:
           node-version: 24.14.1
           cache: npm
       - run: npm ci
-      - run: npm test
+      # Die Rechner von GitHub sind langsamer, Simulationstests brauchen dort mehr als 5 s
+      - run: npm test -- --testTimeout=30000
       - run: npm run paket
       - name: EXE zur Probe starten
         shell: pwsh
