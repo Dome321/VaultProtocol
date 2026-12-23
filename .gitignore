@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.log
+.env
+.env.*
+release/
+# Sperrliste des Koop-Servers (enthält Adressen)
+server/gesperrt.json
