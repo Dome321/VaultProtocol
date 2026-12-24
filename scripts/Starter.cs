@@ -18,6 +18,7 @@ using Microsoft.Win32;
 static class Starter
 {
     static readonly string Home = Environment.GetEnvironmentVariable("VAULT_HOME") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VaultProtocol");
+    static string T(string de, string en) { return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de" ? de : en; }
     static readonly int Port = int.Parse(Environment.GetEnvironmentVariable("VAULT_PORT") ?? "8080");
     static Form splash;
 
@@ -42,7 +43,7 @@ static class Starter
                     Thread.Sleep(2500);
                     CloseSplash();
                     if (game != null) game.WaitForExit();
-                    else if (server != null) MessageBox.Show("Das Spiel läuft in deinem Browser. Mit OK beendest du es.", "Vault Protocol");
+                    else if (server != null) MessageBox.Show(T("Das Spiel läuft in deinem Browser. Mit OK beendest du es.", "The game is running in your browser. OK ends it."), "Vault Protocol");
                 }
                 catch (Exception e) { error = e; }
                 finally
@@ -63,7 +64,7 @@ static class Starter
     {
         splash = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.CenterScreen, Size = new Size(460, 170), BackColor = Color.FromArgb(20, 21, 22), ShowInTaskbar = true, Text = "Vault Protocol", Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) };
         splash.Controls.Add(new Label { Text = "VAULT PROTOCOL", ForeColor = Color.FromArgb(255, 212, 0), Font = new Font("Arial Narrow", 30, FontStyle.Bold), AutoSize = true, Location = new Point(22, 34) });
-        splash.Controls.Add(new Label { Text = "Spiel wird vorbereitet …", ForeColor = Color.White, Font = new Font("Arial Narrow", 14), AutoSize = true, Location = new Point(27, 96) });
+        splash.Controls.Add(new Label { Text = T("Spiel wird vorbereitet …", "Preparing the game …"), ForeColor = Color.White, Font = new Font("Arial Narrow", 14), AutoSize = true, Location = new Point(27, 96) });
         splash.Controls.Add(new Panel { BackColor = Color.FromArgb(255, 212, 0), Dock = DockStyle.Top, Height = 10 });
         splash.CreateControl();
         IntPtr handle = splash.Handle;
@@ -87,7 +88,7 @@ static class Starter
         using (var zip = new ZipArchive(s)) zip.ExtractToDirectory(dir);
         var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "expand.exe"), "\"" + Path.Combine(game, "node.cab") + "\" \"" + node + "\"") { CreateNoWindow = true, UseShellExecute = false });
         p.WaitForExit();
-        if (!File.Exists(node)) throw new Exception("Das Spiel ließ sich nicht auspacken. Ist genug Platz auf der Festplatte?");
+        if (!File.Exists(node)) throw new Exception(T("Das Spiel ließ sich nicht auspacken. Ist genug Platz auf der Festplatte?", "The game could not be unpacked. Is there enough space on the drive?"));
         File.Delete(Path.Combine(game, "node.cab"));
         File.WriteAllText(Path.Combine(dir, "fertig"), version);
         // Frühere Fassungen des Spiels aufräumen; der Spielstand liegt daneben im Ordner „profil“
@@ -110,7 +111,7 @@ static class Starter
                 using (var web = new WebClient()) if (web.DownloadString("http://localhost:" + Port + "/").Contains("Vault")) return null;
             }
             catch { }
-            throw new Exception("Ein anderes Programm benutzt gerade den Anschluss " + Port + ". Schließe es und starte Vault Protocol noch einmal.");
+            throw new Exception(T("Ein anderes Programm benutzt gerade den Anschluss " + Port + ". Schließe es und starte Vault Protocol noch einmal.", "Another program is using port " + Port + ". Close it and start Vault Protocol again."));
         }
         var info = new ProcessStartInfo(Path.Combine(dir, "node.exe"), "\"" + Path.Combine(dir, "server", "relay.mjs") + "\"") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = dir };
         info.EnvironmentVariables["PORT"] = Port.ToString();
@@ -121,7 +122,7 @@ static class Starter
             if (p.HasExited) break;
             Thread.Sleep(250);
         }
-        throw new Exception("Das Spiel konnte nicht starten. Starte den PC neu und versuche es noch einmal.");
+        throw new Exception(T("Das Spiel konnte nicht starten. Starte den PC neu und versuche es noch einmal.", "The game could not start. Restart the PC and try again."));
     }
 
     static string Browser()

@@ -10,12 +10,12 @@ describe('Einstellungen', () => {
 
   it('Werte werden begrenzt, falsche Typen ersetzt, fehlende ergänzt', () => {
     const s = sanitizeSettings({ mouseSensitivity: 99, fov: 10.4, invertY: 'ja', volume: { master: -1, music: 0.3 } });
-    expect(s).toEqual({ mouseSensitivity: 3, fov: 60, invertY: false, help: false, volume: { master: 0, effects: 1, music: 0.3 } });
+    expect(s).toEqual({ mouseSensitivity: 3, fov: 60, invertY: false, help: false, shake: 1, padSensitivity: 1, subtitles: 'normal', volume: { master: 0, effects: 1, music: 0.3 } });
     expect(sanitizeSettings({ mouseSensitivity: NaN }).mouseSensitivity).toBe(1);
   });
 
   it('Speichern und Laden ergibt dieselben Einstellungen', () => {
-    const s = { mouseSensitivity: 1.7, invertY: true, help: true, fov: 90, volume: { master: 0.5, effects: 0.4, music: 0 } };
+    const s = { mouseSensitivity: 1.7, invertY: true, help: true, fov: 90, shake: 0.5, padSensitivity: 1.4, subtitles: 'big' as const, volume: { master: 0.5, effects: 0.4, music: 0 } };
     expect(loadSettings(serializeSettings(s))).toEqual(s);
   });
 

@@ -5,6 +5,7 @@ import type { CrewCommand } from '../core/crew';
 import type { Stance } from '../core/perception';
 import type { Vec3 } from '../core/math';
 import type { Physics } from './physics';
+import { inputDevice, padPlaying, playWithPad, releasePointer, stick } from '../input/pointer';
 
 const HALF_HEIGHT = 0.5;
 const RADIUS = 0.35;
@@ -31,6 +32,8 @@ export class PlayerController {
   pitch = 0;
   /** Faktor auf MOUSE_SENS (Einstellungen). */
   sensitivity = 1;
+  /** Kamerabewegung beim Laufen und Landen: 0 = ruhig, 1 = voll. */
+  shake = 1;
   /** Y-Achse invertieren (Einstellungen). */
   invertY = false;
   crouching = false;
@@ -167,12 +170,12 @@ export class PlayerController {
   }
 
   get locked(): boolean {
-    return this.forceActive || document.pointerLockElement === this.dom;
+    return this.forceActive || this.pointerLocked;
   }
 
   /** Echte Maussperre (unabhängig von `forceActive`) – nötig für 360°-Maussteuerung auch im ?test-Modus. */
   get pointerLocked(): boolean {
-    return document.pointerLockElement === this.dom;
+    return document.pointerLockElement === this.dom || padPlaying();
   }
 
   /** Pointer-Lock wurde verweigert: Spiel läuft trotzdem (Maus dreht nur bei Bewegung über dem Fenster). */
@@ -189,6 +192,14 @@ export class PlayerController {
   /** 'soon': der Browser gibt die Maus gleich wieder her. 'click': er will erst einen Klick (nach Esc). null: erledigt. */
   onLockWait: ((state: 'soon' | 'click' | null) => void) | null = null;
 
+  /** Pause mit der Taste P: Maus freigeben, auch wenn ohne Maussperre gespielt wird. */
+  pause(): void {
+    if (this.lockFallback) {
+      this.lockFallback = this.forceActive = false;
+      document.dispatchEvent(new Event('pointerlockchange'));
+    } else releasePointer();
+  }
+
   /** Doch nicht weiterspielen: eine wartende Anfrage verwerfen. */
   cancelLock(): void {
     clearTimeout(this.lockTimer);
@@ -198,6 +209,10 @@ export class PlayerController {
   requestLock(): void {
     clearTimeout(this.lockTimer);
     if (this.pointerLocked) return;
+    if (inputDevice() === 'pad') {
+      this.onLockWait?.(null);
+      return playWithPad();
+    }
     // Nach Esc sperren Browser die Maus rund 1,3 s lang nicht wieder
     const wait = 1350 - (performance.now() - this.unlockedAt);
     if (wait > 0) {
@@ -246,8 +261,11 @@ export class PlayerController {
 
   update(dt: number): void {
     const active = this.locked;
-    const fwd = (active && this.keys.has('KeyW') ? 1 : 0) - (active && this.keys.has('KeyS') ? 1 : 0);
-    const side = (active && this.keys.has('KeyD') ? 1 : 0) - (active && this.keys.has('KeyA') ? 1 : 0);
+    let fwd = (active && this.keys.has('KeyW') ? 1 : 0) - (active && this.keys.has('KeyS') ? 1 : 0);
+    let side = (active && this.keys.has('KeyD') ? 1 : 0) - (active && this.keys.has('KeyA') ? 1 : 0);
+    if (active && !fwd && !side) [fwd, side] = [stick.y, stick.x];
+    /** Mit dem Stick geht es auch langsamer. */
+    const push = Math.min(1, Math.hypot(fwd, side)) || 1;
     this.movingNow = fwd !== 0 || side !== 0;
 
     // Verzögertes Aufstehen, sobald über dem Spieler wieder Kopffreiheit herrscht
@@ -265,7 +283,7 @@ export class PlayerController {
     }
 
     const stance = this.stance();
-    const speed = SPEED[stance] * this.speedMultiplier;
+    const speed = SPEED[stance] * this.speedMultiplier * push;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     // Kamera schaut bei yaw = 0 nach -Z
@@ -345,8 +363,8 @@ export class PlayerController {
       this.bobPhase += dt * freq;
     }
     const bobAmp = stance === 'sprint' ? 0.038 : stance === 'crouch' ? 0.012 : 0.022;
-    const bobY = Math.sin(this.bobPhase * 2) * bobAmp * this.bobAmount;
-    const bobSide = Math.cos(this.bobPhase) * bobAmp * 0.45 * this.bobAmount;
+    const bobY = Math.sin(this.bobPhase * 2) * bobAmp * this.bobAmount * this.shake;
+    const bobSide = Math.cos(this.bobPhase) * bobAmp * 0.45 * this.bobAmount * this.shake;
 
     const targetRoll = active ? -side * (stance === 'sprint' ? 0.018 : 0.011) : 0;
     this.cameraRoll += (targetRoll - this.cameraRoll) * Math.min(1, dt * 10);
@@ -361,10 +379,15 @@ export class PlayerController {
     const feet = this.feet();
     this.camera.position.set(
       feet.x + cos * bobSide,
-      feet.y + this.eyeHeight + this.landingDip + bobY,
+      feet.y + this.eyeHeight + this.landingDip * this.shake + bobY,
       feet.z - sin * bobSide,
     );
-    this.camera.rotation.set(this.pitch, this.yaw, this.cameraRoll, 'YXZ');
+    this.camera.rotation.set(this.pitch, this.yaw, this.cameraRoll * this.shake, 'YXZ');
+  }
+
+  /** Figur an eine Stelle setzen (Fußpunkt). */
+  moveTo(feet: Vec3): void {
+    this.collider.setTranslation({ x: feet.x, y: feet.y + FOOT_OFFSET + 0.02, z: feet.z });
   }
 
   feet(): Vec3 {

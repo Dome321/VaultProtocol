@@ -5,6 +5,8 @@ import {
 } from '../../core/weapons';
 import { Forge, type LensMask, type Look, type Part } from './forge';
 import { optic, type GunBuilder, type Mounts, type Optic, type Spot } from './kit';
+import { WEB } from '../../edition';
+import { BATONS } from './batons';
 import { KNIVES, type KnifeMounts } from './knives';
 import { LONGGUNS } from './longguns';
 import { PISTOLS } from './pistols';
@@ -67,6 +69,10 @@ const GLOW: Record<WeaponId, number> = {
   ak47: 0xff8a2a, m4a1: 0xc07bff, aug: 0x7fd4ff, svd: 0x4dffc3, awm: 0x7aa2ff, m82: 0xff7a10, m249: 0xffd21f,
   kampfmesser: 0xbfe0ff, springer: 0xff3a5a, butterfly: 0xd8ff4a, karambit: 0x6bff7a, machete: 0xff4a12,
 };
+
+/** Leuchtfarbe der Betäubungswaffen (Web-Fassung). */
+const STUN_GLOW = 0x35c8ff;
+const BATON_COLORS: readonly [number, number, number, boolean?] = [0x3a4048, 0x1c1f23, 0xd9a916];
 
 const v3 = ([f, y, x = 0]: Spot): THREE.Vector3 => new THREE.Vector3(x / 1000, y / 1000, -f / 1000);
 
@@ -172,8 +178,8 @@ const BUILDERS: Partial<Record<WeaponId, GunBuilder>> = { ...PISTOLS, ...LONGGUN
 export function createWeaponModel(build: WeaponBuild): WeaponModelRig {
   const def = weaponById(build.id) ?? weaponById('k9')!;
   const skin = skinOf(def.id, build.skin);
-  const [c0, c1, c2, wood = false] = FACTORY[def.id];
-  const look: Look = { colors: skin ? skin.colors : [c0, c1, c2], wood: !skin && wood, skin, glow: GLOW[def.id], mutated: build.mutated };
+  const [c0, c1, c2, wood = false] = WEB && isMelee(def.id) ? BATON_COLORS : FACTORY[def.id];
+  const look: Look = { colors: skin ? skin.colors : [c0, c1, c2], wood: !skin && wood, skin, glow: WEB ? STUN_GLOW : GLOW[def.id], mutated: build.mutated };
   const k = new Forge(look);
   const att = build.attachments;
 
@@ -182,11 +188,17 @@ export function createWeaponModel(build: WeaponBuild): WeaponModelRig {
   let kn: KnifeMounts | null = null;
   let sight: Optic | null = null;
   let sightId: AttachmentId | 'factory' | null = null;
-  if (isMelee(def.id)) kn = KNIVES[def.id as keyof typeof KNIVES](k, att);
+  if (isMelee(def.id)) kn = (WEB ? BATONS : KNIVES)[def.id as keyof typeof KNIVES](k, att);
   else {
     m = BUILDERS[def.id]!(k, att);
     sightId = att.sight ?? (def.cls === 'sniper' ? 'factory' : null);
     sight = sightId ? optic(k, sightId, m.sight) : null;
+  }
+  if (WEB && m) {
+    // Energiezelle und Ring an der Mündung: jede Waffe ist als Betäubungswaffe zu erkennen
+    const [f0, f1, y, w] = m.glow[0];
+    k.b('body', 'X', f0, f1, y - 1.6, y + 1.6, w + 1.1, { bevel: 0.3 });
+    if (!build.mutated) k.ring('body', 'X', m.muzzleR + 1.6, 1.2, m.barrel[0], m.barrel[1]);
   }
   if (build.mutated) {
     for (const [f0, f1, y, w] of (m ?? kn)!.glow) {
@@ -243,6 +255,8 @@ export function createWeaponModel(build: WeaponBuild): WeaponModelRig {
     bead = new THREE.Mesh(geo, mat);
     bead.position.copy(v3([Math.max(m.muzzle[0] - 14, m.aim[0] + 60), m.aim[1]]));
     bead.renderOrder = 7;
+    // Klein anlegen: die Werkstatt rahmt das ganze Modell ein; in der Hand setzt die Ansicht die Größe je nach Abstand
+    bead.scale.setScalar(0.001);
     bead.visible = false;
     bead.userData.noBatch = true;
     group.add(bead);

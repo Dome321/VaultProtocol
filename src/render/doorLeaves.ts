@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Footprint } from '../core/navgrid';
 import type { Physics } from './physics';
 
 /** Halbmesser der Spielfigur und Luft bis zum Türblatt (die Kamera soll nie hineinsehen). */
@@ -12,6 +13,8 @@ interface Leaf {
   center: THREE.Vector3;
   size: THREE.Vector3;
   opaque: boolean;
+  /** Drehung in geschlossener Stellung. */
+  shut: number;
 }
 
 /** Hüllquader eines Teils im Raum von `pivot`. */
@@ -49,10 +52,22 @@ export class DoorLeaves {
 
   add(id: string, pivot: THREE.Object3D, opts: { opaque?: boolean; knob?: THREE.Object3D | null } = {}): void {
     const put = (key: string, box: THREE.Box3, opaque: boolean) => {
-      if (!box.isEmpty()) this.leaves.push({ id: `blatt:${key}`, pivot, center: box.getCenter(new THREE.Vector3()), size: box.getSize(new THREE.Vector3()), opaque });
+      if (!box.isEmpty()) this.leaves.push({ id: `blatt:${key}`, pivot, center: box.getCenter(new THREE.Vector3()), size: box.getSize(new THREE.Vector3()), opaque, shut: pivot.rotation.y });
     };
     put(id, localBox(pivot, pivot, opts.knob ?? null), !!opts.opaque);
     if (opts.knob) put(`${id}:rad`, localBox(opts.knob, pivot, null), false);
+  }
+
+  /** Grundflächen der Blätter, die gerade nicht in ihrem Rahmen stehen (für den Wegweiser). */
+  footprints(): Footprint[] {
+    const c = new THREE.Vector3();
+    const x = new THREE.Vector3();
+    return this.leaves.filter((l) => Math.abs(l.pivot.rotation.y - l.shut) > 0.3).map((l) => {
+      l.pivot.updateWorldMatrix(true, false);
+      c.copy(l.center).applyMatrix4(l.pivot.matrixWorld);
+      x.setFromMatrixColumn(l.pivot.matrixWorld, 0);
+      return { pos: { x: c.x, y: c.y - l.size.y / 2 + 0.05, z: c.z }, size: { x: l.size.x, z: l.size.z }, yaw: Math.atan2(-x.z, x.x) };
+    });
   }
 
   /** Einmal je Schritt. `nudge` verschiebt die Figur und beachtet dabei Wände. */

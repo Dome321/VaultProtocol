@@ -6,3 +6,9 @@ dist/
 release/
 # Sperrliste des Koop-Servers (enthält Adressen)
 server/gesperrt.json
+release-public/
+dist-web/
+release-web/
+release-steam/
+dist-demo/
+steam-werkzeuge/

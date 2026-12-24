@@ -1,6 +1,11 @@
-import { ALL_HEISTS, campaignSummary, serialize, type CampaignState } from '../core/campaign';
+import { num } from '../i18n/lang';
+import { ALL_HEISTS, campaignSummary, isMissionUnlocked, serialize, type CampaignState } from '../core/campaign';
+import { CHAPTERS, STORY } from '../core/story';
+import { ACHIEVEMENTS } from '../core/achievements';
 import { challengesFor } from '../core/challenges';
 import { DIFFICULTIES } from '../core/difficulty';
+import { levelOf, levelReward, titleOf, xpAt } from '../core/level';
+import { unlockLevels, unlocksAt } from '../core/unlocks';
 import { exportCode, importCode, importErrorText } from '../core/savecode';
 import { cash, esc, type Menu, type MenuEntry, type MenuPage } from './menu';
 
@@ -55,11 +60,48 @@ export function createRecords(c: CampaignState, menu: Menu, self: () => void): {
       } },
     ],
   };
+  const KIND = { map: 'Karte', weapon: 'Waffe', tool: 'Werkzeug', wear: 'Kleidung' } as const;
+  const feats: MenuPage = {
+    title: 'Erfolge',
+    dense: true,
+    entries: () => ACHIEVEMENTS.map((a) => {
+      const got = c.achievements.includes(a.id);
+      const p = a.progress?.(c);
+      const state = p && p[1] > 1 ? `${num(p[0])} von ${num(p[1])}` : '';
+      return { label: a.name, value: got ? 'Geschafft' : state, focus: self, detail: `<h2>${esc(a.name)}</h2><p>${esc(a.desc)}</p>${got ? '<p><b>Geschafft</b></p>' : state ? `<p>Stand: <b>${state}</b></p>` : ''}` };
+    }),
+  };
+  const levels: MenuPage = {
+    title: 'Stufen',
+    dense: true,
+    entries: () => unlockLevels().map((l) => {
+      const got = levelOf(c.xp) >= l;
+      return {
+        label: `Stufe ${l}`, value: got ? 'Erreicht' : `Noch ${num(Math.ceil(xpAt(l) - c.xp))} Punkte`, focus: self,
+        detail: `<h2>Stufe ${l}, ${titleOf(l)}</h2><p>Prämie: ${cash(levelReward(l))}</p><ul>${unlocksAt(l).map((u) => row(esc(u.name), KIND[u.kind])).join('')}</ul>`,
+      };
+    }),
+  };
+  const story: MenuPage = {
+    title: 'Geschichte',
+    dense: true,
+    entries: () => CHAPTERS.map((ch) => {
+      const open = ch.missions.filter((id) => isMissionUnlocked(c, id));
+      const all = ch.missions.every((id) => c.missions[id]?.completed);
+      return {
+        label: ch.title, value: all ? 'Geschafft' : open.length ? 'Läuft' : 'Gesperrt', focus: self,
+        detail: `<h2>${esc(ch.title)}</h2>${open.length ? open.map((id) => `<p>${esc(STORY[id].intro)}</p>${c.missions[id]?.completed ? `<p>${esc(STORY[id].outro)}</p>` : ''}`).join('') : '<p>Schaff erst die Missionen davor.</p>'}`,
+      };
+    }),
+  };
   const records: MenuPage = {
     title: 'Akten',
     dense: true,
     entries: () => [
       { label: 'Übersicht', detail: totals(), focus: self },
+      { label: 'Geschichte', action: () => menu.push(story) },
+      { label: 'Erfolge', value: `${c.achievements.length} von ${ACHIEVEMENTS.length}`, action: () => menu.push(feats) },
+      { label: 'Stufen', value: `Stufe ${levelOf(c.xp)}`, action: () => menu.push(levels) },
       ...ALL_HEISTS.map((m) => ({ label: m.name, value: c.missions[m.id]?.bestRank ? `Rang ${c.missions[m.id].bestRank}` : '', detail: mission(m.id, m.name) })),
       { label: 'Spielstand sichern oder laden', action: () => menu.push(save) },
     ],

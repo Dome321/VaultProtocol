@@ -1,3 +1,4 @@
+import { desktop } from '../desktop';
 import { isLoopback } from './address';
 import type { FoundGame } from './gamelist';
 
@@ -38,6 +39,11 @@ export class GameSearch {
 
   sameVersion(g: FoundGame): boolean {
     return g.build === this.build;
+  }
+
+  /** Im eigenen Programm gibt es keinen Wechsel auf die Fassung des Gastgebers: dort müssen beide gleich sein. */
+  canJoin(g: FoundGame): boolean {
+    return !desktop || this.sameVersion(g);
   }
 
   /**

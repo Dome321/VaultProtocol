@@ -1,4 +1,6 @@
 /** Ladebild aus `index.html`: Tresorscheibe, Name des Einsatzes, Fortschritt. Bleibt über das Neuladen der Seite hinweg gleich. */
+import { WEB } from '../edition';
+import { portal } from '../web/portal';
 import { heistAudio } from '../audio/sound';
 
 const KEY = 'vp.loader';
@@ -43,6 +45,10 @@ export const loader = {
     root()?.classList.remove('gone');
     heistAudio.startLoadingMusic();
   },
+  /** Statt des Tipps sagen, was gerade passiert. */
+  note(text: string): void {
+    setText('', text);
+  },
   progress(part: number): void {
     const f = el('ld-fill');
     if (f) f.style.transform = `scaleX(${Math.max(0.03, Math.min(1, part))})`;
@@ -57,9 +63,11 @@ export const loader = {
     heistAudio.stopLoadingMusic();
     root()?.classList.add('gone');
     sessionStorage.removeItem(KEY);
+    if (WEB) portal.load(false);
   },
   /** Vor einem Seitenwechsel: erst weich abdecken, dann `go`. Die neue Seite beginnt mit demselben Bild. */
   async leave(title: string, go: () => void): Promise<void> {
+    portal.keep();
     const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
     try {
       sessionStorage.setItem(KEY, JSON.stringify({ title, tip }));

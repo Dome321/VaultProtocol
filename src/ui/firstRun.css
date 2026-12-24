@@ -1,0 +1,53 @@
+#first-run {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  color: #ffffff;
+}
+
+#first-run section {
+  margin: 0 0 9vh 6vw;
+  padding: 26px 34px 30px;
+  background: #141516;
+  border-left: 14px solid #ffd400;
+}
+
+#first-run h1 {
+  margin: 0;
+  font-size: clamp(38px, 5vw, 76px);
+  font-weight: 800;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+#first-run p {
+  margin: 10px 0 22px;
+  font-size: clamp(20px, 1.8vw, 28px);
+}
+
+#first-run button {
+  border: 0;
+  padding: 14px 40px;
+  margin-right: 10px;
+  font: 800 clamp(24px, 2.2vw, 34px) 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  text-transform: uppercase;
+  cursor: pointer;
+  background: #303234;
+  color: #ffffff;
+}
+
+#first-run .go {
+  background: #ffd400;
+  color: #141516;
+}
+
+#first-run button:focus-visible,
+#first-run button:hover {
+  outline: 4px solid #ffffff;
+  outline-offset: 0;
+}
+
+#first-run .note { font-size: 17px; color: #a5a8ac; }

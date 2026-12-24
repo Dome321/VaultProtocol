@@ -114,6 +114,22 @@ describe('Anbauten der großen Karten', () => {
     expect(s.completed.has('druck')).toBe(false);
   });
 
+  it('Münzamt: Akte oben, Schmelzkarte und Gussform, dann unten eigene Barren gießen', () => {
+    const { s, use, wait, closed } = driver(MUENZAMT_MISSION, []);
+    expect(s.nav.findPath(MUENZAMT_MISSION.playerStart, vec3(7, 6, 0))).toBeNull();
+    use('keycard'); use('plateDoor'); use('treppenDoor'); use('sokoDoor'); use('sokoAkte'); use('schmelzkarte');
+    expect(s.completed.has('akte')).toBe(true);
+    use('stempelDoor'); use('gussform'); use('kabinettDoor'); use('schmelzeDoor'); use('barrenDoor');
+    expect(closed('barrenDoor')).toBe(false);
+    use('formEin'); use('guss');
+    expect(s.timelocks).toHaveLength(0);
+    use('altgold'); use('guss');
+    expect(s.timelocks[0]?.label).toBe('Guss');
+    wait(51);
+    expect(s.bags.map((b) => b.objective)).toEqual(['guss', 'guss']);
+    for (const b of s.bags) expect(s.nav.groundY(b.pos)).toBeCloseTo(-4.2);
+  });
+
   it('Bundesreserve: Schließplan, Direktionsschlüssel, beide Schalter, Tresorelektronik, Beute', () => {
     const { s, use, closed } = driver(RESERVE_MISSION, []);
     use('nordDoor'); use('archivDoor'); use('schliessplan'); use('direktorDoor'); use('siegel');

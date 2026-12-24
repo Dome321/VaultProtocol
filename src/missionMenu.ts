@@ -37,7 +37,7 @@ export class MissionMenu {
       hooks.resume();
     };
     const leavePage: MenuPage = {
-      title: 'Abbrechen',
+      title: 'Einsatz abbrechen',
       entries: () => [
         { label: 'Einsatz verlassen', action: hooks.leave, detail: '<h2>Einsatz verlassen</h2><p>Die Beute aus diesem Einsatz ist dann weg.</p>' },
         { label: 'Weiterspielen', action: () => this.menu.back() },
@@ -54,10 +54,15 @@ export class MissionMenu {
           { label: 'Plan ansehen und ändern', action: hooks.plan, detail: brief },
           ...(admin ? [{ label: 'Admin-Menü', action: admin }] : []),
           { label: 'Einstellungen', action: () => this.menu.push(settings) },
-          this.started ? { label: 'Abbrechen', action: () => this.menu.push(leavePage) } : { label: 'Zurück', action: hooks.leave },
+          this.started ? { label: 'Einsatz abbrechen', action: () => this.menu.push(leavePage) } : { label: 'Zurück', action: hooks.leave },
         ];
       },
     };
+  }
+
+  /** Gestartet, ohne dass dieses Menü je offen war (allererster Überfall). */
+  markStarted(): void {
+    this.started = true;
   }
 
   get open(): boolean {

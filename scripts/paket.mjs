@@ -3,16 +3,29 @@
  * Aufruf: `npm run paket` → release/VaultProtocol/ und release/VaultProtocol.zip
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, cpSync, statSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, readdirSync, readFileSync, statSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { brotliCompressSync, constants as zlib } from 'node:zlib';
 import { build } from 'esbuild';
+import { isPublic } from './edition.mjs';
+import { licenseText } from './licenses.mjs';
 
 const root = resolve(import.meta.dirname, '..');
-const out = join(root, 'release', 'VaultProtocol');
-rmSync(join(root, 'release'), { recursive: true, force: true });
+// Die veröffentlichte Fassung (eigene Waffennamen) liegt getrennt, damit sie die private nicht überschreibt
+const release = join(root, isPublic() ? 'release-public' : 'release');
+const out = join(release, 'VaultProtocol');
+// Nur das eigene Paket ersetzen, daneben liegen Trailer und Shop-Dateien
+for (const old of ['VaultProtocol', 'VaultProtocol.zip', 'VaultProtocol.exe']) rmSync(join(release, old), { recursive: true, force: true });
 mkdirSync(join(out, 'server'), { recursive: true });
 
 cpSync(join(root, 'dist'), join(out, 'dist'), { recursive: true });
+// Das Spiel selbst mit Brotli packen (kleiner als in der ZIP); der Server packt es beim ersten Abruf aus
+for (const f of readdirSync(join(out, 'dist', 'assets')).filter((n) => /^index-.*\.js$/.test(n))) {
+  const file = join(out, 'dist', 'assets', f);
+  const data = readFileSync(file);
+  writeFileSync(`${file}.br`, brotliCompressSync(data, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_LGWIN]: 24, [zlib.BROTLI_PARAM_SIZE_HINT]: data.length } }));
+  rmSync(file);
+}
 await build({
   entryPoints: [join(root, 'server', 'relay.ts')],
   outfile: join(out, 'server', 'relay.mjs'),
@@ -27,24 +40,16 @@ await build({
 // LZX-Archiv statt node.exe: spart ~10 MB; `expand` ist in jedem Windows enthalten, die Startdatei entpackt beim ersten Mal
 execFileSync('makecab.exe', ['/D', 'CompressionType=LZX', '/D', 'CompressionMemory=21', process.execPath, join(out, 'node.cab')], { stdio: 'ignore' });
 // Lizenztexte der mitgelieferten Bibliotheken: gehören zu jeder Weitergabe dazu
-const mit = readFileSync(join(root, 'node_modules', 'ws', 'LICENSE'), 'utf8').split(/\r?\n/).filter((l) => !/^Copyright/.test(l)).join('\n').trim();
-const notices = ['three', '@dimforge/rapier3d-compat', 'ws'].map((n) => {
-  const { version } = JSON.parse(readFileSync(join(root, 'node_modules', n, 'package.json'), 'utf8'));
-  return `${n} ${version}\n\n${readFileSync(join(root, 'node_modules', n, 'LICENSE'), 'utf8').trim()}`;
-});
-notices.push(`Node.js ${process.version}\n\nCopyright Node.js contributors. All rights reserved.\n\n${mit}\n\nBestandteile von Node.js: https://github.com/nodejs/node/blob/${process.version}/LICENSE`);
-notices.push('Schrift Barlow: SIL Open Font License 1.1, siehe dist/fonts/LICENSE.txt');
-notices.push('Schussaufnahmen: The Free Firearm Sound Library (Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney), CC0\nhttps://opengameart.org/content/the-free-firearm-sound-library');
-writeFileSync(join(out, 'LIZENZEN.txt'), '\uFEFF' + notices.join(`\n\n${'='.repeat(78)}\n\n`).replace(/\r?\n/g, '\r\n'));
+writeFileSync(join(out, 'LIZENZEN.txt'), `\uFEFF${licenseText()}`);
 
 const bat = [
   '@echo off',
   'chcp 65001 >nul',
   'title Vault Protocol',
   'cd /d "%~dp0"',
-  'if not exist "%~dp0server\\relay.mjs" (echo Bitte die ZIP-Datei zuerst komplett entpacken. & pause & exit /b 1)',
-  'if not exist "%~dp0node.exe" (echo Erster Start: Spiel wird vorbereitet ... & "%SystemRoot%\\System32\\expand.exe" "%~dp0node.cab" "%~dp0node.exe" >nul)',
-  'if not exist "%~dp0node.exe" (echo Entpacken fehlgeschlagen. Ordner z. B. auf den Desktop legen. & pause & exit /b 1)',
+  'if not exist "%~dp0server\\relay.mjs" (echo Bitte die ZIP-Datei zuerst komplett entpacken. / Please extract the whole ZIP file first. & pause & exit /b 1)',
+  'if not exist "%~dp0node.exe" (echo Erster Start, Spiel wird vorbereitet ... / First start, preparing the game ... & "%SystemRoot%\\System32\\expand.exe" "%~dp0node.cab" "%~dp0node.exe" >nul)',
+  'if not exist "%~dp0node.exe" (echo Entpacken fehlgeschlagen, Ordner auf den Desktop legen. / Extracting failed, move the folder to the desktop. & pause & exit /b 1)',
   'start "" /min cmd /c "ping -n 3 127.0.0.1 >nul & start http://localhost:8080/"',
   // voller Pfad: sonst kann Windows ein anderes, installiertes Node nehmen (oder keines finden)
   '"%~dp0node.exe" "%~dp0server\\relay.mjs"',
@@ -94,13 +99,49 @@ Ein Einsatz mit Eingriffen zählt für niemanden als Geld oder Rekord.
 Beenden: das schwarze Fenster schließen.
 `,
 );
-const zip = join(root, 'release', 'VaultProtocol.zip');
-execFileSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-a', '-c', '-f', zip, '-C', join(root, 'release'), 'VaultProtocol']);
+writeFileSync(
+  join(out, 'README.txt'),
+  `\uFEFFVAULT PROTOCOL - alone or in co-op (up to 4 players)
+
+The game follows the language of your browser. Change it in the main menu: Settings > Language.
+
+1. Right-click the ZIP file > "Extract all" (do not start it from inside the ZIP).
+2. Double-click "Vault Protocol starten.bat" (Windows 10/11, 64 bit). Nothing gets installed.
+   - If SmartScreen appears: "More info" > "Run anyway".
+   - If the Windows firewall asks: allow access for PRIVATE networks.
+3. Your browser opens the main menu. Keep the black window open while you play.
+
+EASIER: VaultProtocol.exe (separate file, contains everything)
+Double-click it. The game opens in its own window, closing it ends everything. Its save is separate from the browser's.
+
+KEYS
+W A S D move, mouse looks, hold F to use, 1 = hands free, 2 = weapon, Q = threaten, B = assists on/off.
+
+CO-OP ON THE SAME WI-FI
+Everybody starts the game on their own PC and keeps their own save.
+1. One player: With friends > "Open your own game".
+2. Everybody else: With friends. The game is listed with name and number of players. Click it, then "Ready".
+3. Everybody stands in the host's headquarters. The host picks the mission and starts.
+
+The game is not listed?
+- Both sides must have allowed access in the Windows firewall (network profile "Private").
+- School and guest networks often keep devices apart. Use a phone hotspot that everybody joins.
+- Otherwise: With friends > "Enter address" and type the host's address.
+
+Friends outside your Wi-Fi
+- Host: With friends > "Over the internet" and set a password. Without one the server lets nobody in from outside.
+- Forward port 8080 (TCP) in your router to the host PC and give them http://YOUR-IP:8080/?koop
+- The connection is not encrypted: use a password you use nowhere else and close the port afterwards.
+`.replace(/\r?\n/g, '\r\n'),
+);
+if (isPublic() && !readFileSync(join(root, 'src', 'imprint.json'), 'utf8').match(/"name": "[^"]/)) console.warn('ACHTUNG: src/imprint.json ist leer, das Impressum fehlt in dieser Fassung.');
+const zip = join(release, 'VaultProtocol.zip');
+execFileSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-a', '-c', '-f', zip, '-C', release, 'VaultProtocol']);
 console.log(`Fertig: ${zip}`);
 
 // VaultProtocol.exe: eine Datei zum Doppelklicken. Der Übersetzer csc.exe gehört zu jedem Windows (.NET Framework 4)
 const csc = join(process.env.SystemRoot ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
-const exe = join(root, 'release', 'VaultProtocol.exe');
+const exe = join(release, 'VaultProtocol.exe');
 execFileSync(csc, [
   '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', `/out:${exe}`, `/win32icon:${join(root, 'scripts', 'spiel.ico')}`, `/resource:${zip},spiel.zip`,
   '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', join(root, 'scripts', 'Starter.cs'),

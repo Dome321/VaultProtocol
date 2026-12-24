@@ -4,7 +4,7 @@ import { plainBuild } from '../core/weapons';
 import { describe, expect, it } from 'vitest';
 import type { PlayerFrameInput } from '../core/heist';
 import { vec3 } from '../core/math';
-import type { ServerMessage } from './lockstep';
+import { TickCollector, type ServerMessage } from './lockstep';
 import { MAX_PLAYERS, RelayHub } from './relayhub';
 
 const input: PlayerFrameInput = { pos: vec3(0, 1, 0), lookDir: vec3(0, 0, 1), stance: 'crouch', moving: false, holdingInteract: false };
@@ -146,5 +146,26 @@ describe('Hauptquartier in der Lobby', () => {
     for (const p of [a, b]) expect(p.inbox.filter((m) => m.t === 'plan').map((m) => m.t === 'plan' && [m.op.do, m.index, m.name])).toEqual([['mark', 1, 'Spieler 2'], ['note', 0, 'Dome']]);
     const c = join(hub);
     expect(c.inbox.find((m) => m.t === 'board')).toMatchObject({ board: { mission: 'm03-kronberg', plans: { 'm03-kronberg': { marks: [{ id: 's1' }], notes: [{ name: 'Dome', text: 'Erst die Kameras' }] } } } });
+  });
+});
+
+describe('Schutz vor unbrauchbaren Eingaben', () => {
+  const ticks = (inbox: ServerMessage[]) => inbox.filter((m) => m.t === 'tick');
+
+  it('verwirft Eingaben mit unmöglichen Werten und übernimmt nur bekannte Felder', () => {
+    const hub = new RelayHub(() => 1);
+    const a = join(hub);
+    hub.message(a.id, { t: 'start', missionId: 'm01-lindenhof' });
+    const bad: unknown[] = [null, 5, {}, { ...input, pos: { x: Infinity, y: 0, z: 0 } }, { ...input, lookDir: { x: 'a', y: 0, z: 0 } }, { ...input, stance: 'fliegen' }];
+    for (const b of bad) hub.message(a.id, { t: 'input', tick: 0, input: b as PlayerFrameInput });
+    expect(ticks(a.inbox)).toHaveLength(0);
+    hub.message(a.id, { t: 'input', tick: 0, input: { ...input, firing: true, switchWeapon: 99, moveX: 1e308 } as PlayerFrameInput });
+    expect(ticks(a.inbox)).toEqual([{ t: 'tick', tick: 0, inputs: [{ ...input, firing: true }] }]);
+  });
+
+  it('sammelt keine Eingaben für die ferne Zukunft', () => {
+    const c = new TickCollector(2);
+    for (const t of [1e9, NaN, 1.5]) expect(c.add(0, t, input)).toEqual([]);
+    expect((c as unknown as { pending: Map<number, unknown> }).pending.size).toBe(0);
   });
 });

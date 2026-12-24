@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { reticleOf, resolveWeapon, weaponById, type WeaponBuild } from '../core/weapons';
+import { getQualityPreset, pixelRatio } from '../render/quality';
 import { studioEnvironment } from '../render/weapons/forge';
 import { createWeaponModel, type WeaponModelRig } from '../render/weapons/model';
 import { RangeScene } from '../render/weapons/range';
@@ -70,8 +71,8 @@ export class ArmoryStage {
   private readonly off: () => void;
 
   constructor(readonly canvas: HTMLCanvasElement, private readonly onFrame: () => void) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: getQualityPreset().level !== 'minimal', powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(pixelRatio());
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.3;
     this.renderer.shadowMap.enabled = true;

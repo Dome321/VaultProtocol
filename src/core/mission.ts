@@ -1,4 +1,5 @@
 import type { CartSpawn } from './cart';
+import type { Incident } from './living';
 import type { StairDef } from './storeys';
 import type { ConvoyDef } from './convoy';
 import type { Difficulty } from './difficulty';
@@ -270,6 +271,8 @@ export interface MissionDefinition {
   shiftChange?: { at: number; exit: Vec3; leaving: string[]; arriving: GuardSpawn[] };
   /** Notruf der Besatzung so viele Sekunden nach dem Halt des Konvois (+ Störsender-Verzögerung). */
   distressCall?: { after: number };
+  /** Zwischenfall dieser Partie (siehe `living.ts`). */
+  incident?: Incident;
 }
 
 /** So kommt die Polizei zu `entries[i]`: vom Streifenwagen auf der Straße durch den Eingang. */

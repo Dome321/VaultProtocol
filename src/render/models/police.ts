@@ -1,3 +1,4 @@
+import { WEB } from '../../edition';
 import * as THREE from 'three';
 import { ROLE_STATS, type PoliceUnit } from '../../core/police';
 import { createMuzzleStarGroup } from '../combatVfx';
@@ -46,7 +47,7 @@ const shared = {
     flatShading: true,
   }),
   shieldStripe: flatMat(0x60a5fa, 0.35, 0.2, { emissive: 0x2563eb, emissiveIntensity: 0.55 }),
-  muzzle: new THREE.MeshBasicMaterial({ color: 0xffe484, transparent: true, opacity: 0.92 }),
+  muzzle: new THREE.MeshBasicMaterial({ color: WEB ? 0x8fe6ff : 0xffe484, transparent: true, opacity: 0.92 }),
   hpBg: new THREE.MeshBasicMaterial({ color: 0x0e1218, transparent: true, opacity: 0.85, depthTest: false }),
 };
 
@@ -93,6 +94,8 @@ export class PoliceVisual {
   private walkPhase = 0;
   private muzzleTimer = 0;
   private flinchTimer = 0;
+  private flinchTime = 0.24;
+  private readonly flinchDir = new THREE.Vector3();
   private recoilKick = 0;
   private downT = 0;
   private dropped = false;
@@ -278,8 +281,13 @@ export class PoliceVisual {
     this.recoilKick = 1;
   }
 
-  triggerHitFlinch(): void {
-    this.flinchTimer = 0.24;
+  /** Getroffen: der Oberkörper wird in Schussrichtung geworfen, bei Kopftreffern stärker. Vor dem Schild federt er nur zurück. */
+  triggerHitFlinch(dir?: { x: number; z: number }, power = 1): void {
+    this.flinchTime = 0.24 + power * 0.16;
+    this.flinchTimer = this.flinchTime;
+    this.flinchDir.set(dir?.x ?? 0, 0, dir?.z ?? 0);
+    if (!dir) return void this.flinchDir.set(0, 0, -0.4);
+    this.flinchDir.normalize().applyQuaternion(this.rig.getWorldQuaternion(new THREE.Quaternion()).invert()).multiplyScalar(0.42 * power);
   }
 
   sync(unit: PoliceUnit, camera: THREE.Camera, nowMs: number): void {
@@ -346,7 +354,11 @@ export class PoliceVisual {
     this.leftKnee.rotation.x += ((unit.state === 'cover' ? 0.9 : Math.max(0, -legSwing * 0.85)) - this.leftKnee.rotation.x) * damp;
     this.rightHip.rotation.x += (tgtR - this.rightHip.rotation.x) * damp;
     this.rightKnee.rotation.x += ((unit.state === 'cover' ? 0.85 : Math.max(0, legSwing * 0.85)) - this.rightKnee.rotation.x) * damp;
-    const flinch = this.flinchTimer > 0 ? -Math.sin((this.flinchTimer / 0.24) * Math.PI) * 0.14 : 0;
+    // Schnell hinein, langsam heraus
+    const ft = 1 - this.flinchTimer / this.flinchTime;
+    const throwBy = this.flinchTimer > 0 ? Math.min(1, ft * 6) * (1 - ft) : 0;
+    const flinch = this.flinchDir.z * throwBy;
+    this.upper.rotation.z = -this.flinchDir.x * throwBy;
     const tgtUpperX = (unit.state === 'cover' ? 0.24 : 0.05) - this.recoilKick * 0.1 + breath + flinch;
     this.upper.rotation.x += (tgtUpperX - this.upper.rotation.x) * damp;
 

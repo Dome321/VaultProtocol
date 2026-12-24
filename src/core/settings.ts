@@ -4,6 +4,9 @@
  */
 export const SETTINGS_KEY = 'vaultprotocol.settings';
 
+export type Subtitles = 'off' | 'normal' | 'big';
+export const SUBTITLES: readonly Subtitles[] = ['off', 'normal', 'big'];
+
 export interface Settings {
   /** Faktor auf die Grund-Mausempfindlichkeit (1 = Standard). */
   mouseSensitivity: number;
@@ -13,6 +16,12 @@ export interface Settings {
   help: boolean;
   /** Vertikales Sichtfeld in Grad. */
   fov: number;
+  /** Kamerabewegung beim Laufen, Landen und Schießen (0 = ruhig, 1 = voll). */
+  shake: number;
+  /** Drehgeschwindigkeit mit dem Controller (1 = Standard). */
+  padSensitivity: number;
+  /** Untertitel für Funk und Zurufe. */
+  subtitles: Subtitles;
   /** Lautstärken 0..1. */
   volume: { master: number; effects: number; music: number };
 }
@@ -20,6 +29,8 @@ export interface Settings {
 export const SETTINGS_LIMITS = {
   mouseSensitivity: [0.2, 3],
   fov: [60, 100],
+  shake: [0, 1],
+  padSensitivity: [0.2, 3],
   volume: [0, 1],
 } as const;
 
@@ -28,6 +39,9 @@ export const DEFAULT_SETTINGS: Settings = {
   invertY: false,
   help: false,
   fov: 75,
+  shake: 1,
+  padSensitivity: 1,
+  subtitles: 'normal',
   volume: { master: 0.8, effects: 1, music: 0.6 },
 };
 
@@ -45,6 +59,9 @@ export function sanitizeSettings(raw: unknown): Settings {
     invertY: typeof r.invertY === 'boolean' ? r.invertY : d.invertY,
     help: typeof r.help === 'boolean' ? r.help : d.help,
     fov: Math.round(clampNum(r.fov, SETTINGS_LIMITS.fov, d.fov)),
+    shake: clampNum(r.shake, SETTINGS_LIMITS.shake, d.shake),
+    padSensitivity: clampNum(r.padSensitivity, SETTINGS_LIMITS.padSensitivity, d.padSensitivity),
+    subtitles: SUBTITLES.includes(r.subtitles as Subtitles) ? (r.subtitles as Subtitles) : d.subtitles,
     volume: {
       master: clampNum(vol.master, SETTINGS_LIMITS.volume, d.volume.master),
       effects: clampNum(vol.effects, SETTINGS_LIMITS.volume, d.volume.effects),

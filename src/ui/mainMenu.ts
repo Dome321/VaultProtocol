@@ -1,3 +1,5 @@
+import { WEB } from '../edition';
+import { en, num, setLang } from '../i18n/lang';
 import {
   buy, hasItem, heatArrivalPenalty, isMissionUnlocked, MAX_HEAT, ALL_HEISTS, setDifficulty, SHOP_ITEMS, toggleEquip, unlockHint, type CampaignState,
 } from '../core/campaign';
@@ -9,16 +11,27 @@ import {
   type HqDef, type HqLayout, type HqPerks, type Surface, type VehicleId,
 } from '../core/headquarters';
 import { levelOf, titleOf } from '../core/level';
+import { gateOf, gateOpen } from '../core/levelgate';
+import { modeLabel, runsOf, SPECIAL_REWARD, specialFor, specialKey, type Special, type SpecialKind } from '../core/specials';
+import { chapterOf, STORY } from '../core/story';
+import { nextGoal, unlockNames } from '../core/unlocks';
 import type { MissionDefinition } from '../core/mission';
-import { HEIST_CLASSES } from '../core/modes';
+import { SUBTITLES, type Subtitles } from '../core/settings';
+import { MODES, HEIST_CLASSES } from '../core/modes';
 import { weaponById, WEAPONS } from '../core/weapons';
 import { isLoopback, joinUrlFrom } from '../net/address';
 import { GameSearch } from '../net/gamesearch';
+import { lastMatch } from '../net/resume';
+import { desktop, isFullscreen } from '../desktop';
+import { DEMO, DEMO_HEISTS } from '../edition';
+import { createLegal } from './legal';
 import { getQualityPreset, setQualityLevel, type QualityLevel } from '../render/quality';
 import { cash, esc, type Menu, type MenuEntry, type MenuPage } from './menu';
 import { loader } from './loader';
 import { Coach } from './coach';
 import { createRecords } from './records';
+import { ACTIONS } from '../core/keymap';
+import { actionKey, captureKey, capturing, keysChanged, resetKeys, shownKey } from '../input/keys';
 import { getUserSettings, KEYBINDINGS, updateUserSettings } from './settings';
 
 /** Alle Seiten des Hauptmenüs (Ausbau E2/E3). Anzeige und Bedienung: `menu.ts`, Ablauf und 3D: `src/hq.ts`. */
@@ -41,7 +54,7 @@ export interface MenuHost {
   showFit(fit: CharacterFit): void;
   walk(): void;
   build(): void;
-  start(missionId: string, daily: boolean): void;
+  start(missionId: string, daily: boolean, quick?: { special: { kind: SpecialKind; key: string } }): void;
   /** Ausgestellte Waffen haben sich geändert. */
   redisplay?(): void;
   /** Planungstafel für diese Mission öffnen. */
@@ -61,14 +74,15 @@ export function gameEntries(search: GameSearch, missions: Record<string, Mission
   }
   return search.games.map((g): MenuEntry => {
     const full = g.players >= g.max;
+    const other = !search.canJoin(g);
     const map = missions[g.mission]?.name ?? 'Karte offen';
     return {
       label: g.host,
-      value: `${g.players} von ${g.max}${full ? ', voll' : g.running ? ', im Einsatz' : ''}`,
-      disabled: full,
+      value: `${g.players} von ${g.max}${full ? ', voll' : other ? ', andere Version' : g.running ? ', im Einsatz' : ''}`,
+      disabled: full || other,
       action: () => open(search.joinUrl(g)),
-      detail: `<h2>Spiel von ${esc(g.host)}</h2><p>${g.players} von ${g.max} Spielern<br>Karte: ${esc(map)}${g.locked ? '<br>Mit Passwort' : ''}</p>${full ? '<p>Gerade ist kein Platz frei.</p>'
-        : g.running ? '<p>Die Crew ist im Einsatz. Du kommst dazu, sobald er vorbei ist.</p>' : '<p>Klicken zum Beitreten.</p>'}${search.sameVersion(g) ? '' : '<p>Der Gastgeber hat eine andere Fassung. Du spielst dann mit seiner, dein Geld und deine Waffen von hier sind dort nicht dabei.</p>'}`,
+      detail: `<h2>Spiel von ${esc(g.host)}</h2><p>${g.players} von ${g.max} Spielern<br>Karte: ${esc(map)}${g.locked ? '<br>Mit Passwort' : ''}</p>${other ? '<p>Dein Freund hat eine andere Spielversion. Bringt beide Spiele auf denselben Stand.</p>' : full ? '<p>Gerade ist kein Platz frei.</p>'
+        : g.running ? '<p>Die Crew ist im Einsatz. Du kommst dazu, sobald er vorbei ist.</p>' : '<p>Klicken zum Beitreten.</p>'}${search.sameVersion(g) || other ? '' : '<p>Der Gastgeber hat eine andere Fassung. Du spielst dann mit seiner, dein Geld und deine Waffen von hier sind dort nicht dabei.</p>'}`,
     };
   });
 }
@@ -115,10 +129,18 @@ export function routeMap(m: MissionDefinition): string {
 }
 
 /** Kurzfassung eines Einsatzes; mit Planungstafel samt Rundgängen der Wachen. */
+const amount = (n: number, one: string, many: string): string => (n === 1 ? `eine ${one}` : `${n || 'keine'} ${many}`);
+
 export function missionBrief(m: MissionDefinition, planRoutes: boolean): string {
-  return `<p>Beute bis <b>${cash(lootTotal(m))}</b>, ${m.guards.length} Wachen, ${m.cameras?.length ?? 0} Kameras</p>
+  return `<p>Beute bis <b>${cash(lootTotal(m))}</b>, ${amount(m.guards.length, 'Wache', 'Wachen')}, ${amount(m.cameras?.length ?? 0, 'Kamera', 'Kameras')}</p>
     ${planRoutes ? routeMap(m) : list(m.objectives.filter((o) => !o.optional).map((o) => esc(o.label)))}`;
 }
+
+const SUBTITLE_NAMES: Record<Subtitles, string> = { off: 'Aus', normal: 'Normal', big: 'Groß' };
+const PAD_HELP = `<h2>Controller</h2><ul>${[
+  ['Sticks', 'Laufen und umsehen'], ['Linken Stick drücken', 'Rennen'], ['RT / LT', 'Schießen / zielen'], ['X', 'Benutzen, sonst nachladen'], ['A / B', 'Springen / ducken'],
+  ['Y', 'Nächste Waffe'], ['RB / LB', 'Drohen / Ausrüstung'], ['▲ ▼', 'Hände frei / ablegen'], ['◀ ▶', 'Münze / Störsender'], ['Ansicht / Menü', 'Übersicht / Pause'],
+].map(([k, t]) => `<li><b>${k}</b> ${t}</li>`).join('')}</ul>`;
 
 /** Seite „Einstellungen“, im Hauptmenü und im Einsatz dieselbe (dort ohne Konto). */
 export function createSettings(menu: Menu, account?: MenuPage): MenuPage {
@@ -128,26 +150,47 @@ export function createSettings(menu: Menu, account?: MenuPage): MenuPage {
   const volume = (label: string, key: 'master' | 'effects' | 'music') =>
     percent(label, () => getUserSettings().volume[key], (v) => updateUserSettings((p) => ({ ...p, volume: { ...p.volume, [key]: v } })));
 
+  const keyPage: MenuPage = {
+    title: 'Tasten',
+    dense: true,
+    entries: () => [
+      ...ACTIONS.map((a): MenuEntry => ({
+        label: a.label, value: capturing() === a.id ? 'Taste drücken' : actionKey(a.id),
+        action: () => { captureKey(a.id, () => menu.render()); menu.render(); },
+        detail: '<h2>Taste ändern</h2><p>Auswählen und dann die neue Taste drücken. Ist sie schon vergeben, tauschen beide. Esc bricht ab.</p>',
+      })),
+      ...(keysChanged() ? [{ label: 'Alle zurücksetzen', action: () => { resetKeys(); menu.render(); } }] : []),
+    ],
+  };
   const controls: MenuPage = {
     title: 'Steuerung',
     dense: true,
     entries: () => {
       const s = getUserSettings();
-      const keys = `<h2>Tasten</h2><ul>${KEYBINDINGS.map((k) => `<li><b>${esc(k.keys)}</b> ${esc(k.action)}</li>`).join('')}</ul>`;
+      const keys = `<h2>Tasten</h2><ul>${KEYBINDINGS.map((k) => `<li><b>${esc(k.keys.map(shownKey).join(' / '))}</b> ${esc(k.action)}</li>`).join('')}</ul>`;
       return [
+        { label: 'Tasten ändern', action: () => menu.push(keyPage), detail: keys },
         { label: 'Mausempfindlichkeit', value: s.mouseSensitivity.toFixed(1), adjust: (d) => updateUserSettings((p) => ({ ...p, mouseSensitivity: Math.min(3, Math.max(0.2, Math.round((p.mouseSensitivity + d * 0.1) * 10) / 10)) })), detail: keys },
         { label: 'Sichtfeld', value: `${s.fov}°`, adjust: (d) => updateUserSettings((p) => ({ ...p, fov: Math.min(100, Math.max(60, p.fov + d * 5)) })), detail: keys },
         { label: 'Hilfen: Pfeile und Tipps', value: s.help ? 'An' : 'Aus', action: () => { updateUserSettings((p) => ({ ...p, help: !p.help })); if (getUserSettings().help) Coach.reset(); menu.render(); }, detail: '<h2>Hilfen: Pfeile und Tipps</h2><p>Gelbe Pfeile und eine Zielmarke zeigen den nächsten Schritt. Im Einsatz schaltest du sie mit B um.</p>' },
         { label: 'Maus hoch/runter umkehren', value: s.invertY ? 'An' : 'Aus', action: () => { updateUserSettings((p) => ({ ...p, invertY: !p.invertY })); menu.render(); }, detail: keys },
+        percent('Kamerawackeln', () => s.shake, (v) => updateUserSettings((p) => ({ ...p, shake: v }))),
+        { label: 'Controller: Drehtempo', value: s.padSensitivity.toFixed(1), adjust: (d) => updateUserSettings((p) => ({ ...p, padSensitivity: Math.min(3, Math.max(0.2, Math.round((p.padSensitivity + d * 0.1) * 10) / 10)) })), detail: PAD_HELP },
       ];
     },
   };
-  const LEVELS: [QualityLevel, string][] = [['low', 'Niedrig'], ['medium', 'Mittel'], ['high', 'Hoch']];
+  const LEVELS: [QualityLevel, string][] = [['minimal', 'Sehr niedrig'], ['low', 'Niedrig'], ['medium', 'Mittel'], ['high', 'Hoch']];
   const graphics: MenuPage = {
     title: 'Grafik',
-    entries: () => LEVELS.map(([level, label]) => ({ label, value: getQualityPreset().level === level ? 'Aktiv' : '', action: () => { setQualityLevel(level); menu.render(); } })),
+    entries: () => [
+      ...LEVELS.map(([level, label]) => ({ label, value: getQualityPreset().level === level ? 'Aktiv' : '', action: () => { setQualityLevel(level); menu.render(); } })),
+      ...(desktop ? [{ label: 'Vollbild', value: isFullscreen() ? 'An' : 'Aus', detail: '<h2>Vollbild</h2><p>F11 oder Alt+Enter schaltet jederzeit um.</p>', action: () => { desktop!.setFullscreen(!isFullscreen()); setTimeout(() => menu.render(), 500); } }] : []),
+    ],
   };
-  const sound: MenuPage = { title: 'Ton', dense: true, entries: () => [volume('Gesamt', 'master'), volume('Effekte', 'effects'), volume('Musik', 'music')] };
+  const legal = createLegal(menu);
+  const sound: MenuPage = { title: 'Ton', dense: true, entries: () => [volume('Gesamt', 'master'), volume('Effekte', 'effects'), volume('Musik', 'music'),
+    { label: 'Untertitel', value: SUBTITLE_NAMES[getUserSettings().subtitles], action: () => { updateUserSettings((p) => ({ ...p, subtitles: SUBTITLES[(SUBTITLES.indexOf(p.subtitles) + 1) % SUBTITLES.length] })); menu.render(); } },
+  ] };
   return {
     title: 'Einstellungen',
     entries: () => [
@@ -155,6 +198,9 @@ export function createSettings(menu: Menu, account?: MenuPage): MenuPage {
       { label: 'Steuerung', action: () => menu.push(controls) },
       { label: 'Grafik', action: () => menu.push(graphics) },
       { label: 'Ton', action: () => menu.push(sound) },
+      // Der Wechsel lädt die Seite neu, deshalb nur außerhalb eines Einsatzes
+      ...(account ? [{ label: 'Über das Spiel', action: () => menu.push(legal) }] : []),
+      ...(account ? [{ label: en ? 'Language / Sprache' : 'Sprache / Language', value: en ? 'English' : 'Deutsch', action: () => setLang(en ? 'de' : 'en'), detail: en ? '<h2>Deutsch</h2><p>Das Spiel auf Deutsch umstellen.</p>' : '<h2>English</h2><p>Switch the game to English.</p>' }] : []),
     ],
   };
 }
@@ -164,8 +210,11 @@ export function createPages(host: MenuHost) {
   const self = () => host.showSelf();
   const { records, save: savePage } = createRecords(c, menu, self);
 
+  /** Preis oder die Stufe, die noch fehlt. */
+  const priceTag = (id: string, price: number): string => (gateOpen(c.xp, id) ? cash(price) : `Stufe ${gateOf(id)}`);
   /** Kauf ausführen; große Beträge einmal nachfragen. */
-  const purchase = (name: string, price: number, run: () => string, done: () => void) => {
+  const purchase = (name: string, price: number, run: () => string, done: () => void, id = '') => {
+    if (!gateOpen(c.xp, id)) return menu.say(`Gibt es ab Stufe ${gateOf(id)}`);
     const go = () => {
       const res = run();
       if (res === 'ok') {
@@ -190,7 +239,7 @@ export function createPages(host: MenuHost) {
     title: 'Konto',
     dense: true,
     entries: () => [
-      { label: 'Name', input: { value: localStorage.getItem(PLAYER_NAME_KEY) ?? '', placeholder: 'Dein Name', maxLength: 20, commit: (v) => { localStorage.setItem(PLAYER_NAME_KEY, v.trim()); menu.render(); } } },
+      ...(WEB ? [] : [{ label: 'Name', input: { value: localStorage.getItem(PLAYER_NAME_KEY) ?? '', placeholder: 'Dein Name', maxLength: 20, commit: (v: string) => { localStorage.setItem(PLAYER_NAME_KEY, v.trim()); menu.render(); } } }]),
       { label: 'Spielstand sichern oder laden', action: () => menu.push(savePage) },
       { label: 'Neu anfangen', action: () => menu.push({
         title: 'Neu anfangen',
@@ -210,7 +259,9 @@ export function createPages(host: MenuHost) {
     const hint = unlockHint(c, id);
     const rec = c.missions[id];
     if (!m) return '';
+    const tale = STORY[id];
     return `<h2>${esc(entry.name)}</h2>
+      ${tale ? `<p><b>${esc(chapterOf(id)!.title)}</b></p>${hint ? '' : `<p>${esc(tale.intro)}</p>`}` : ''}
       ${hint ? `<p class="no">${esc(hint)}</p>` : ''}
       ${rec?.completed ? `<p>Schon ausgeraubt${c.repeat.missionId === id && c.repeat.count > 0 ? ', die Bank ist gewarnt und zahlt weniger' : ''}</p>` : ''}
       ${missionBrief(m, hqPerks(c.hq).planRoutes)}`;
@@ -233,11 +284,30 @@ export function createPages(host: MenuHost) {
     title: 'Missionen',
     dense: true,
     entries: () => ALL_HEISTS.map((m) => {
-      const open = m.playable && isMissionUnlocked(c, m.id);
+      const open = m.playable && isMissionUnlocked(c, m.id) && !!host.missions[m.id];
       return {
-        label: m.name, value: !open ? 'Gesperrt' : c.missions[m.id]?.completed ? 'Geschafft' : HEIST_CLASSES[m.cls].label, disabled: !open,
+        label: m.name, value: !host.missions[m.id] ? 'Vollversion' : !open ? 'Gesperrt' : c.missions[m.id]?.completed ? 'Geschafft' : HEIST_CLASSES[m.cls].label, disabled: !open,
         action: () => menu.push(missionPage(m.id)), detail: missionDetail(m.id), focus: self,
       };
+    }),
+  };
+
+  // ---------- Überfall des Tages und der Woche ----------
+  const today = (kind: SpecialKind): Special => specialFor(kind, specialKey(kind, new Date()));
+  const specialDetail = (s: Special): string => {
+    const runs = runsOf(c.specials, s);
+    const [gift, m] = [SPECIAL_REWARD[s.kind], host.missions[s.missionId]];
+    const line = (label: string, value: string) => `<li style="display:flex;justify-content:space-between;gap:24px"><span>${label}</span><b>${value}</b></li>`;
+    return `<h2>${esc(m?.name ?? '')}</h2><p>${esc(MODES[s.mode].desc)}</p>
+      <ul>${line('Modus', modeLabel(s))}${line('Härte', DIFFICULTIES[s.difficulty].label)}${line('Waffen', s.guns.map((g) => esc(weaponById(g)!.name)).join(', '))}${line('Erster Erfolg', c.specials[s.kind].key === s.key && c.specials[s.kind].paid ? 'Belohnung erhalten' : `${cash(gift.cash)}, ${gift.xp} Punkte`)}</ul>
+      ${runs.length ? `<p>Deine besten Versuche</p><ul>${runs.map((r, i) => line(`${i + 1}. ${Math.floor(r.time / 60)}:${String(r.time % 60).padStart(2, '0')}${r.ghost ? ', unbemerkt' : ''}`, `${num(r.points)} Punkte`)).join('')}</ul>` : '<p>Noch kein Erfolg. Es zählen Beute, Tempo und Unauffälligkeit.</p>'}`;
+  };
+  const specials: MenuPage = {
+    title: 'Tagesüberfall',
+    entries: () => (['tag', 'woche'] as const).map((kind) => {
+      const s = today(kind);
+      return { label: kind === 'tag' ? 'Heute' : 'Diese Woche', value: HEIST_CLASSES[ALL_HEISTS.find((m) => m.id === s.missionId)!.cls].label, detail: specialDetail(s), focus: self,
+        action: () => host.start(s.missionId, false, { special: { kind, key: s.key } }) };
     }),
   };
 
@@ -250,14 +320,14 @@ export function createPages(host: MenuHost) {
       const on = c.equipped.includes(it.id) && own;
       return {
         label: it.name,
-        value: it.consumable && own ? `${c.stock[it.id]} Stück` : !own ? cash(it.price) : on ? 'Dabei' : 'Zu Hause',
+        value: it.consumable && own ? `${c.stock[it.id]} Stück` : !own ? priceTag(it.id, it.price) : on ? 'Dabei' : 'Zu Hause',
         detail: `<h2>${esc(it.name)}</h2><p>${esc(it.desc)}</p><p>${it.consumable ? `Enter kauft ${it.packSize} Stück für ${cash(it.price)}.` : own ? `Enter ${on ? 'lässt es zu Hause' : 'nimmt es mit'}.` : `Enter kauft es für ${cash(it.price)}.`}</p>`,
         action: () => {
           if (own && !it.consumable) {
             toggleEquip(c, it.id);
             host.save();
             menu.render();
-          } else purchase(it.name, it.price, () => buy(c, it.id), () => menu.render());
+          } else purchase(it.name, it.price, () => buy(c, it.id), () => menu.render(), it.id);
         },
       };
     }),
@@ -272,7 +342,7 @@ export function createPages(host: MenuHost) {
     entries: () => itemsFor(slot).map((it) => {
       const own = ownsPart(c.character, it.id);
       return {
-        label: it.name, value: c.character.fit[slot] === it.id ? 'Angezogen' : own ? 'Anziehen' : cash(it.price),
+        label: it.name, value: c.character.fit[slot] === it.id ? 'Angezogen' : own ? 'Anziehen' : priceTag(it.id, it.price),
         focus: () => host.showFit({ ...c.character.fit, [slot]: it.id }),
         detail: `<h2>${esc(it.name)}</h2><p>${esc(it.desc)}</p>`,
         action: () => {
@@ -280,7 +350,7 @@ export function createPages(host: MenuHost) {
             wearPart(c.character, it.id);
             host.save();
             menu.render();
-          } else purchase(it.name, it.price, () => buyPart(c, c.character, it.id), () => menu.render());
+          } else purchase(it.name, it.price, () => buyPart(c, c.character, it.id), () => menu.render(), it.id);
         },
       };
     }),
@@ -406,8 +476,12 @@ export function createPages(host: MenuHost) {
     input: { value: '', placeholder: '192.168.1.23', maxLength: 120, commit: (v) => {
       if (!v.trim()) return;
       const url = joinUrlFrom(v);
-      if (url) void loader.leave('Koop', () => (location.href = url));
-      else menu.say('Das ist keine gültige Adresse');
+      if (!url) return menu.say('Das ist keine gültige Adresse');
+      if (!desktop) return void loader.leave('Koop', () => (location.href = url));
+      // Im eigenen Programm rechnet immer das eigene Spiel: vorher nachsehen, ob beide dieselbe Fassung haben
+      const address = new URL(url).host;
+      menu.say('Verbinde …');
+      void desktop.probe(address).then((r) => (r === 'same' ? go(`?koop&server=${address}`) : menu.say(r === 'other' ? 'Dein Freund hat eine andere Spielversion' : 'Unter dieser Adresse antwortet kein Spiel')));
     } },
   });
   const server: MenuPage = {
@@ -430,7 +504,7 @@ export function createPages(host: MenuHost) {
       return [
         ...gameEntries(search, host.missions, (url) => void loader.leave('Koop', () => (location.href = url))),
         { label: local ? 'Eigenes Spiel eröffnen' : 'Diesem Gastgeber beitreten', action: () => go('?koop'), focus: self, detail: local
-          ? '<h2>Eigenes Spiel eröffnen</h2><p>Du bist der Gastgeber. Deine Freunde sehen dein Spiel in ihrer Liste und treten mit einem Klick bei.</p>'
+          ? '<h2>Eigenes Spiel eröffnen</h2><p>Du bist der Gastgeber. Deine Freunde sehen dein Spiel in ihrer Liste und treten mit einem Klick bei.</p>' + (desktop?.steam ? '<p>Wer nicht im selben WLAN ist, kommt über eine Steam-Einladung dazu.</p>' : '')
           : `<h2>Beitreten</h2><p>Du bist mit ${esc(location.host)} verbunden.</p>` },
         { label: 'Dein Name', detail: '<h2>Dein Name</h2><p>So sehen dich deine Freunde in der Liste und im Spiel.</p>', input: {
           value: localStorage.getItem(PLAYER_NAME_KEY) ?? '', placeholder: 'Eintippen', maxLength: 20, commit: (v) => {
@@ -439,12 +513,13 @@ export function createPages(host: MenuHost) {
           },
         } },
         joinEntry('<h2>Mit Adresse beitreten</h2><p>Falls ein Spiel nicht in der Liste steht: Der Gastgeber sieht seine Adresse in der Lobby. Hier eintippen und Enter drücken.</p>', 'Adresse eingeben'),
-        ...(local ? [{ label: 'Über das Internet', action: () => menu.push(server), detail: '<h2>Über das Internet</h2><p>Deine Freunde spielen von woanders mit, geschützt durch ein Passwort.</p>' }] : []),
+        ...(local && !desktop?.steam ? [{ label: 'Über das Internet', action: () => menu.push(server), detail: '<h2>Über das Internet</h2><p>Deine Freunde spielen von woanders mit, geschützt durch ein Passwort.</p>' }] : []),
       ];
     },
   };
 
   // ---------- Start ----------
+  const back = lastMatch(localStorage, Date.now(), desktop?.run);
   const hubEntries = (): MenuEntry[] => [
     { label: 'Missionen', action: () => menu.push(missions), focus: self },
     { label: 'Hauptquartier', action: () => host.walk(), focus: self },
@@ -463,17 +538,22 @@ export function createPages(host: MenuHost) {
   const start: MenuPage = {
     title: 'Vault<br>Protocol',
     entries: () => [
+      ...(back && !WEB ? [{ label: 'Zurück ins Spiel', action: () => { const q = back.query; go(q); }, focus: self, detail: `<h2>Zurück ins Spiel</h2><p>${esc(host.missions[back.mission]?.name ?? '')}</p><p>Dein Platz in der Crew ist noch frei, solange der Einsatz läuft.</p>` }] : []),
       { label: 'Schnellstart', action: () => host.quick(), focus: self, detail: '<h2>Schnellstart</h2><p>Karte und Spielart aussuchen, sofort loslegen. Alles ist freigeschaltet und geliehen.</p>' },
-      { label: 'Mit Freunden', action: () => menu.push(koop), focus: self, detail: '<h2>Mit Freunden</h2><p>Zeigt alle offenen Spiele in deinem WLAN. Bis zu vier Spieler.</p>' },
+      ...(WEB ? [] : [{ label: 'Mit Freunden', action: () => menu.push(koop), focus: self, detail: '<h2>Mit Freunden</h2><p>Zeigt alle offenen Spiele in deinem WLAN. Bis zu vier Spieler.</p>' }]),
+      ...(DEMO ? [] : [{ label: 'Tagesüberfall', value: runsOf(c.specials, today('tag')).length ? 'Geschafft' : '', action: () => menu.push(specials), focus: self, detail: '<h2>Tagesüberfall</h2><p>Heute und diese Woche gelten für alle dieselben Regeln. Schaffst du mehr Punkte als beim letzten Mal?</p>' }]),
       { label: 'Karriere', action: () => menu.push(hub), focus: self, detail: '<h2>Karriere</h2><p>Geld verdienen, Waffen und Ausrüstung kaufen, dein Hauptquartier ausbauen.</p>' },
       { label: 'Einstellungen', action: () => menu.push(settings), focus: self },
+      ...(DEMO ? [{ label: 'Vollversion', action: () => desktop?.store?.(), focus: self, detail: `<h2>Vollversion</h2><p>${ALL_HEISTS.length} Überfälle, davon ${ALL_HEISTS.length - DEMO_HEISTS.length} neue: Casino, Bundesreserve, Datenbunker, Grandhotel und mehr. Dazu jeden Tag ein neuer Überfall.</p><p>Dein Spielstand aus der Demo geht mit.</p>${desktop?.store ? '<p>Enter öffnet die Shop-Seite.</p>' : ''}` }] : []),
+      ...(desktop ? [{ label: 'Beenden', action: () => desktop!.quit(), focus: self }] : []),
     ],
   };
   menu.status = () => {
     const name = localStorage.getItem(PLAYER_NAME_KEY)?.trim();
     const wait = heatArrivalPenalty(c);
     const lv = levelOf(c.xp);
-    return `${name ? esc(name) : 'Ohne Namen'}<b>${cash(c.balance)}</b>Stufe ${lv}, ${titleOf(lv)}<br>${c.heat > 0 ? `Fahndung ${c.heat} von ${MAX_HEAT}${wait ? `, Polizei ${wait} s früher` : ''}` : ''}`;
+    const goal = nextGoal(c.xp);
+    return `${WEB ? '' : name ? esc(name) : 'Ohne Namen'}<b>${cash(c.balance)}</b>Stufe ${lv}, ${titleOf(lv)}<br>${goal ? `<small>Noch ${goal.missing} Punkte bis Stufe ${goal.level}${goal.unlocks.length ? `:<br>${esc(unlockNames(goal.unlocks))}` : ''}</small><br>` : ''}${c.heat > 0 ? `Fahndung ${c.heat} von ${MAX_HEAT}${wait ? `, Polizei ${wait} s früher` : ''}` : ''}`;
   };
   return { start, hub, pause, missions, display };
 }

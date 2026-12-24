@@ -1,8 +1,10 @@
 import type { AdminMissionCommand } from '../core/admin';
 import type { HeistSession, PlayerFrameInput } from '../core/heist';
+import type { Vec3 } from '../core/math';
 import type { HqId, HqLayout, VehicleId } from '../core/headquarters';
 import type { KoopContribution } from '../core/koopcampaign';
 import type { PlanBoard, PlanOp } from '../core/planboard';
+import { exact, packRow, unpackRow } from './history';
 
 /**
  * Koop-Lockstep (docs/koop_bauplan.md, K3): Jeder Client rechnet die ganze `HeistSession`.
@@ -14,6 +16,11 @@ import type { PlanBoard, PlanOp } from '../core/planboard';
 export const LOCKSTEP_DT = 1 / 60;
 /** Standard-Eingabeverzögerung (3 Ticks = 50 ms). */
 export const DEFAULT_INPUT_DELAY = 3;
+/** Mehr als das macht Schüsse und Türen spürbar träge; langsamere Leitungen ruckeln dann lieber etwas. */
+const MAX_INPUT_DELAY = 14;
+/** Verzögerung passend zur langsamsten Leitung (hin und zurück in ms), mit Reserve für Schwankungen. */
+export const inputDelayFor = (rtt: number): number =>
+  rtt > 0 ? Math.min(MAX_INPUT_DELAY, Math.max(DEFAULT_INPUT_DELAY, Math.ceil((rtt + 25) / (1000 * LOCKSTEP_DT)))) : DEFAULT_INPUT_DELAY;
 /** Alle so viele Ticks eine Prüfsumme melden. */
 export const CHECKSUM_EVERY = 60;
 /** So viele Ticks darf das Senden dem Rechnen höchstens vorauslaufen (danach wartet man auf die anderen). */
@@ -23,6 +30,40 @@ export const MAX_AHEAD = 20;
  * letzte Eingabe im Stillstand ein – ein Nachzügler (Alt+Tab, Ruckler) friert so nicht die ganze Crew ein.
  */
 export const FILL_AFTER_MS = 150;
+
+/** So viele Ticks darf eine Eingabe höchstens in der Zukunft liegen (10 s), alles darüber ist Unsinn. */
+export const MAX_FUTURE = 600;
+
+/** Länger als 60 Minuten wird kein Verlauf aufgehoben (bis dahin höchstens rund 50 MB). */
+export const MAX_HISTORY = 60 * 60 * 60;
+const HISTORY_CHUNK = 1200;
+
+const STANCES = ['stand', 'crouch', 'sprint'];
+const CREW_COMMANDS = ['follow', 'hold', 'carry', 'distract', 'jamCamera'];
+const FLAGS = ['dropBag', 'actionPressed', 'firing', 'reload', 'aiming', 'shout', 'throwItem', 'jammer'] as const;
+
+const cleanVec = (v: unknown): Vec3 | null => {
+  const { x, y, z } = (v ?? {}) as Partial<Vec3>;
+  const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 10_000;
+  return ok(x) && ok(y) && ok(z) ? { x, y, z } : null;
+};
+
+/** Eingabe eines fremden Rechners: nur bekannte Felder mit brauchbaren Werten. null = verwerfen, sonst rechnen alle mit Unsinn weiter. */
+export function cleanInput(raw: unknown): PlayerFrameInput | null {
+  if (typeof raw !== 'object' || !raw) return null;
+  const x = raw as Partial<PlayerFrameInput>;
+  const pos = cleanVec(x.pos);
+  const lookDir = cleanVec(x.lookDir);
+  if (!pos || !lookDir || !STANCES.includes(x.stance as string)) return null;
+  const out: PlayerFrameInput = { pos, lookDir, stance: x.stance!, moving: x.moving === true, holdingInteract: x.holdingInteract === true };
+  for (const f of FLAGS) if (x[f] !== undefined) out[f] = x[f] === true;
+  const w = x.switchWeapon;
+  if (w === 'next' || w === 'prev' || w === 'hand' || (Number.isInteger(w) && (w as number) >= 0 && (w as number) < 10)) out.switchWeapon = w;
+  if (CREW_COMMANDS.includes(x.crewCommand as string)) out.crewCommand = x.crewCommand;
+  const eye = cleanVec(x.eyePos);
+  if (eye) out.eyePos = eye;
+  return exact(out);
+}
 
 /** Letzte Eingabe als Stillstand: gleiche Position/Haltung, keine Aktionen. */
 export function idleInput(last: PlayerFrameInput): PlayerFrameInput {
@@ -53,7 +94,8 @@ export interface SharedHq {
 
 /** Client → Server */
 export type ClientMessage =
-  | { t: 'hello'; name: string; playerId?: string }
+  /** `from` = Tick, ab dem der Verlauf gebraucht wird (Wiedereinstieg ohne Neuladen). */
+  | { t: 'hello'; name: string; playerId?: string; from?: number }
   /** Antwort auf `locked`. */
   | { t: 'auth'; password: string; playerId?: string }
   | { t: 'ready'; ready: boolean }
@@ -70,6 +112,8 @@ export type ClientMessage =
   | { t: 'start'; missionId: string; difficulty?: string; crew?: string; mode?: string }
   | { t: 'input'; tick: number; input: PlayerFrameInput }
   | { t: 'checksum'; tick: number; sum: string }
+  /** Verlauf nachgerechnet: ab jetzt kommen wieder eigene Eingaben. */
+  | { t: 'back' }
   /** Host: Einsatz vorbei – Server zurück in die Lobby. */
   | { t: 'end' }
   /** Nur vom PC des Gastgebers wirksam (prüft der Server). */
@@ -92,7 +136,10 @@ export type ServerMessage =
   | { t: 'welcome'; index: number }
   | { t: 'lobby'; players: { index: number; name: string; ready: boolean; contribution?: KoopContribution }[]; host: number; you: number; admin?: AdminInfo }
   /** Partie startet; `index` = eigener Platz in der Crew (0 … players−1). */
-  | { t: 'match'; config: MatchConfig; index: number }
+  | { t: 'match'; config: MatchConfig; index: number; /** Wiedereinstieg: der Verlauf folgt */ resume?: boolean }
+  /** Vergangene Ticks ab `from`, je Zeile einer (siehe `history.ts`). */
+  | { t: 'history'; from: number; rows: string[]; admin: [number, AdminMissionCommand[]][] }
+  | { t: 'returned'; index: number }
   | { t: 'tick'; tick: number; inputs: (PlayerFrameInput | null)[]; admin?: AdminMissionCommand[] }
   | { t: 'hq'; hq: SharedHq }
   | { t: 'pose'; index: number; x: number; z: number; yaw: number }
@@ -122,6 +169,9 @@ export class TickCollector {
   next = 0;
   /** Getrennte Spieler: ihr Platz bleibt leer (`null`), damit die anderen weiterspielen. */
   readonly gone = new Set<number>();
+  /** Alle ausgelieferten Ticks für den Wiedereinstieg; null = Einsatz zu lang, kein Wiedereinstieg mehr. */
+  private log: string[] | null = [];
+  private readonly logAdmin: [number, AdminMissionCommand[]][] = [];
   /** Admin-Befehle, die mit dem nächsten Tick hinausgehen. */
   private commands: AdminMissionCommand[] = [];
 
@@ -132,7 +182,7 @@ export class TickCollector {
 
   /** Nimmt eine Eingabe an; liefert alle Ticks, die damit vollständig sind (in Reihenfolge). */
   add(index: number, tick: number, input: PlayerFrameInput, now = 0): ServerMessage[] {
-    if (index < 0 || index >= this.players) return [];
+    if (index < 0 || index >= this.players || !Number.isInteger(tick) || tick > this.next + MAX_FUTURE) return [];
     this.last[index] = input;
     if (tick < this.next) return []; // zu spät – der Server ist schon eingesprungen
     if (!this.firstSeen.has(tick)) this.firstSeen.set(tick, now);
@@ -151,6 +201,25 @@ export class TickCollector {
   leave(index: number): ServerMessage[] {
     this.gone.add(index);
     return this.flush();
+  }
+
+  /** Spieler wieder da und auf dem Laufenden: ab jetzt zählt seine Eingabe. */
+  back(index: number): void {
+    this.gone.delete(index);
+  }
+
+  get canReturn(): boolean {
+    return this.log !== null;
+  }
+
+  /** Verlauf ab `from` in Stücken. */
+  history(from: number): ServerMessage[] {
+    const out: ServerMessage[] = [];
+    for (let at = from; at < this.next; at += HISTORY_CHUNK) {
+      const end = Math.min(this.next, at + HISTORY_CHUNK);
+      out.push({ t: 'history', from: at, rows: this.log!.slice(at, end), admin: this.logAdmin.filter(([t]) => t >= at && t < end) });
+    }
+    return out;
   }
 
   /**
@@ -181,7 +250,11 @@ export class TickCollector {
       if (!row) break;
       const complete = row.every((x, i) => x !== undefined || this.gone.has(i));
       if (!complete) break;
-      out.push({ t: 'tick', tick: this.next, inputs: row.map((x, i) => (this.gone.has(i) ? null : (x ?? null))), ...(this.commands.length ? { admin: this.commands } : {}) });
+      const inputs = row.map((x, i) => (this.gone.has(i) ? null : (x ?? null)));
+      if (this.log && this.next >= MAX_HISTORY) this.log = null;
+      this.log?.push(packRow(inputs));
+      if (this.commands.length) this.logAdmin.push([this.next, this.commands]);
+      out.push({ t: 'tick', tick: this.next, inputs, ...(this.commands.length ? { admin: this.commands } : {}) });
       this.commands = [];
       this.pending.delete(this.next);
       this.firstSeen.delete(this.next);
@@ -192,6 +265,7 @@ export class TickCollector {
 
   /** Prüfsumme eines Spielers; liefert `desync`, sobald zwei Spieler für denselben Tick verschieden melden. */
   checksum(index: number, tick: number, sum: string): ServerMessage | null {
+    if (!Number.isInteger(tick) || tick < 0 || tick > this.next + MAX_FUTURE) return null;
     let m = this.sums.get(tick);
     if (!m) this.sums.set(tick, (m = new Map()));
     m.set(index, sum);
@@ -208,6 +282,9 @@ export class TickCollector {
 
 // ── Client-Seite ───────────────────────────────────────────────────────────
 
+/** So wenige offene Ticks gelten nach dem Wiedereinstieg als „auf dem Laufenden“. */
+const CAUGHT_UP = 6;
+
 export class LockstepClient {
   /** Nächster lokal zu rechnender Tick. */
   tick = 0;
@@ -215,8 +292,14 @@ export class LockstepClient {
   private sentUpTo = -1;
   /** Lokale Frames seit Start (Wanduhr), unabhängig davon, wie weit gerechnet werden konnte. */
   private frame = 0;
-  private readonly bundles = new Map<number, { inputs: (PlayerFrameInput | null)[]; admin?: AdminMissionCommand[] }>();
+  private readonly bundles = new Map<number, { inputs: (PlayerFrameInput | null)[] | string; admin?: AdminMissionCommand[] }>();
+  /** Rechnet nach einer Unterbrechung noch den Verlauf nach und schickt so lange nichts. */
+  returning = false;
   desynced: number | null = null;
+  /** Nach dem Verlauf kam schon ein laufender Tick an: der Verlauf ist vollständig. */
+  private synced = true;
+  /** Server weg: ab jetzt zählen nur noch die eigenen Eingaben, der Einsatz läuft allein weiter. */
+  private alone = false;
 
   constructor(
     readonly index: number,
@@ -229,11 +312,22 @@ export class LockstepClient {
    * Hängt das Rechnen hinterher (Netz-Ruckler), läuft das Senden höchstens `MAX_AHEAD` Ticks voraus.
    */
   sendInput(input: PlayerFrameInput): ClientMessage[] {
+    if (this.alone) {
+      if (!this.bundles.has(this.tick)) this.bundles.set(this.tick, { inputs: Array.from({ length: this.config.players }, (_, i) => (i === this.index ? input : null)) });
+      return [];
+    }
+    const out: ClientMessage[] = [];
+    if (this.returning) {
+      if (this.buffered() > CAUGHT_UP || !this.synced) return [];
+      this.returning = false;
+      this.sentUpTo = this.tick - 1;
+      this.frame = this.tick;
+      out.push({ t: 'back' });
+    }
     // Nach einer Pause (verdeckter Tab) hat das Rechnen die lokale Uhr überholt → Uhr nachziehen
     this.frame = Math.max(this.frame, this.tick);
     const target = Math.min(this.frame + this.config.inputDelay, this.tick + this.config.inputDelay + MAX_AHEAD);
     this.frame++;
-    const out: ClientMessage[] = [];
     while (this.sentUpTo < target) {
       this.sentUpTo++;
       out.push({ t: 'input', tick: this.sentUpTo, input });
@@ -242,8 +336,18 @@ export class LockstepClient {
   }
 
   receive(msg: ServerMessage): void {
-    if (msg.t === 'tick') this.bundles.set(msg.tick, { inputs: msg.inputs, admin: msg.admin });
+    if (msg.t === 'tick') {
+      this.bundles.set(msg.tick, { inputs: msg.inputs, admin: msg.admin });
+      this.synced = true;
+    } else if (msg.t === 'match' && msg.resume) {
+      this.returning = true;
+      this.synced = false;
+    } else if (msg.t === 'history') {
+      msg.rows.forEach((row, i) => msg.from + i >= this.tick && this.bundles.set(msg.from + i, { inputs: row }));
+      for (const [tick, admin] of msg.admin) if (tick >= this.tick) this.bundles.get(tick)!.admin = admin;
+    }
     else if (msg.t === 'desync') this.desynced ??= msg.tick;
+    else if (msg.t === 'left' && msg.index < 0) this.alone = true;
   }
 
   /** Liegt das Bündel für den nächsten Tick vor? */
@@ -251,10 +355,20 @@ export class LockstepClient {
     return this.bundles.has(this.tick);
   }
 
+  /**
+   * So viele Ticks sind in diesem Bild dran: im Normalfall genau einer, sonst liefe das Spiel schneller als die Uhr.
+   * Nur echter Rückstand (Ruckler, verdeckter Tab, Wiedereinstieg) wird zügig aufgeholt.
+   */
+  stepsDue(): number {
+    const behind = this.buffered(200) - (this.config.inputDelay + 2);
+    if (behind <= 0) return 1;
+    return behind > 120 ? 40 : behind > 20 ? 8 : 2;
+  }
+
   /** Wie viele Ticks schon bereitliegen (zum Aufholen nach Rucklern). */
-  buffered(): number {
+  buffered(most = 10_000): number {
     let n = 0;
-    while (this.bundles.has(this.tick + n)) n++;
+    while (n < most && this.bundles.has(this.tick + n)) n++;
     return n;
   }
 
@@ -264,10 +378,10 @@ export class LockstepClient {
     if (!bundle) throw new Error(`Tick ${this.tick} fehlt`);
     this.bundles.delete(this.tick);
     for (const c of bundle.admin ?? []) session.queueAdmin(c);
-    const frame = session.update(LOCKSTEP_DT, bundle.inputs);
+    const frame = session.update(LOCKSTEP_DT, typeof bundle.inputs === 'string' ? unpackRow(bundle.inputs) : bundle.inputs);
     const done = this.tick;
     this.tick++;
-    const send: ClientMessage | null = done % CHECKSUM_EVERY === 0 ? { t: 'checksum', tick: done, sum: stateChecksum(session) } : null;
+    const send: ClientMessage | null = done % CHECKSUM_EVERY === 0 && !this.returning ? { t: 'checksum', tick: done, sum: stateChecksum(session) } : null;
     return { frame, send };
   }
 }

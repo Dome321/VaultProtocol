@@ -125,6 +125,7 @@ describe('EMP-Ladung', () => {
   it('Kampagne: EMP kaufen und verbrauchen', () => {
     const c = newCampaign();
     c.balance = 10000;
+    c.xp = 1500; // EMP gibt es ab Stufe 5
     expect(buy(c, 'emp')).toBe('ok');
     expect(c.stock.emp).toBe(1);
     applyDebrief(c, {

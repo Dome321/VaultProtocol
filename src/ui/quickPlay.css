@@ -56,3 +56,13 @@
 .qp-pick footer button { padding: 16px 34px; font-size: 28px; }
 @media (max-width: 1000px) { .qp-modes { grid-template-columns: repeat(2, 1fr); } }
 @media (max-height: 760px) { .qp-lobby section { padding: 2vh 24px; gap: 6px; } .qp-lobby .qp-go { padding: 14px; } .qp-lobby .qp-map img { aspect-ratio: 21 / 9; } .qp-modes span { font-size: 17px; } }
+/* Kleine Rahmen auf Spieleseiten (ab 800 × 450): alles gleichmäßig verkleinern statt abschneiden */
+@media (max-height: 700px) {
+  .qp { zoom: 0.82; }
+  .qp-lobby section { width: clamp(410px, 36vw, 560px); }
+  .qp-lobby .qp-map img { aspect-ratio: 3; }
+  .qp-row span, .qp-row b { font-size: 23px; white-space: nowrap; }
+  .qp-row b { width: 136px; overflow: hidden; text-overflow: ellipsis; }
+  .qp-row button { width: 38px; height: 38px; }
+}
+@media (max-height: 560px) { .qp { zoom: 0.7; } .qp-lobby p { min-height: 1.3em; margin: 0; } .qp-lobby .qp-go { padding: 10px; } }

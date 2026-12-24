@@ -19,15 +19,15 @@ const TIPS: readonly Tip[] = [
   { id: 'alarm', keys: '2', text: 'Alarm! Waffe ziehen, Beute greifen und zum Wagen. Hinter Deckung erholst du dich.', when: (s) => s.status === 'loud' },
   { id: 'camera', keys: 'H', text: 'Eine Kamera hat dich gesehen: raus aus ihrem Bild, dann passiert nichts. Der Störsender blendet sie kurz.', when: (s) => s.cameras.some((c) => c.detection > 0.35) },
   { id: 'challenge', keys: 'Q', text: 'Die Wache spricht dich an: geh weg, oder drohe ihr, bevor sie funkt.', when: (_s, _p, ev) => ev.some((e) => e.type === 'challenged') },
-  { id: 'carry', keys: 'G', text: 'Die Beute muss in den Fluchtwagen, folge den Pfeilen. Mit G legst du sie ab.', when: (s) => !!s.carried },
-  { id: 'lockpick', keys: 'F', text: 'Drücke F, wenn der Zeiger im farbigen Feld steht.', when: (s) => !!s.minigame },
-  { id: 'start', keys: 'W A S D', text: 'Laufen, mit der Maus umsehen. Die gelben Pfeile zeigen den Weg.', when: (s) => s.elapsed > 0.5 && s.elapsed < 8 },
+  { id: 'carry', keys: 'G', text: 'Die Beute muss in den Fluchtwagen, folge den Pfeilen. Diese Taste legt sie ab.', when: (s) => !!s.carried },
+  { id: 'lockpick', keys: 'F', text: 'Drücken, wenn der Zeiger im farbigen Feld steht.', when: (s) => !!s.minigame },
+  { id: 'start', keys: 'W A S D', text: 'Laufen und umsehen. Die gelben Pfeile zeigen den Weg.', when: (s) => s.elapsed > 0.5 && s.elapsed < 8 },
   { id: 'hands', keys: '1', text: 'Mit leeren Händen hält man dich hier für einen Kunden. Schau dich in Ruhe um.', when: (s) => s.blendedIn && s.player.unarmed && s.elapsed > 8 },
-  { id: 'guard', keys: 'C', text: 'Eine Wache. Geduckt bist du leise: von hinten heran und F halten.', when: (s, p) => s.status === 'stealth' && near(p, s.guards.filter((g) => g.conscious), 11) },
-  { id: 'people', keys: 'Q', text: 'Drohe den Leuten, dann bleiben sie liegen. Mit F fesselst du sie.', when: (s, p) => !s.blendedIn && near(p, s.civilians.filter((c) => c.alive && !c.gone && c.state === 'idle'), 6) },
+  { id: 'guard', keys: 'C', text: 'Eine Wache. Geduckt bist du leise: von hinten heran und überwältigen.', when: (s, p) => s.status === 'stealth' && near(p, s.guards.filter((g) => g.conscious), 11) },
+  { id: 'people', keys: 'Q', text: 'Drohe den Leuten, dann bleiben sie liegen und lassen sich fesseln.', when: (s, p) => !s.blendedIn && near(p, s.civilians.filter((c) => c.alive && !c.gone && c.state === 'idle'), 6) },
   { id: 'use', keys: 'F', text: 'Halten, um etwas zu benutzen oder einzupacken.', when: (s, p) => s.interactables.some((i) => i.enabled && distanceXZ(i.pos, p) < 2.4 && Math.abs(i.pos.y - p.y) < 1.6) },
   { id: 'sprint', keys: 'Shift', text: 'Rennen geht schnell, ist aber laut.', when: (s) => s.elapsed > 25 && s.elapsed < 40 },
-  { id: 'more', keys: 'Tab', text: 'Du kannst abhauen oder für mehr Geld bleiben. Tab zeigt, was noch da ist.', when: (s) => s.requiredDone() },
+  { id: 'more', keys: 'Tab', text: 'Du kannst abhauen oder für mehr Geld bleiben. Die Übersicht zeigt, was noch da ist.', when: (s) => s.requiredDone() },
 ];
 
 export class Coach {

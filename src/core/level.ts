@@ -14,7 +14,7 @@ export function levelOf(xp: number): number {
 }
 
 export const titleOf = (level: number): string => TITLES[Math.min(TITLES.length - 1, Math.floor((level - 1) / 4))];
-export const levelReward = (level: number): number => 4000 + level * 1000;
+export const levelReward = (level: number): number => 1500 + level * 500;
 
 export interface XpLine { label: string; xp: number }
 

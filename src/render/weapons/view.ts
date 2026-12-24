@@ -1,3 +1,4 @@
+import { WEB } from '../../edition';
 import { shotPower } from './recoil';
 import * as THREE from 'three';
 import type { Gadget } from '../player';
@@ -91,12 +92,12 @@ function muzzleFlash(): THREE.Group {
     const g = c.getContext('2d')!;
     g.translate(128, 128);
     const glow = g.createRadialGradient(0, 0, 0, 0, 0, 126);
-    glow.addColorStop(0, 'rgba(255,214,140,0.75)');
-    glow.addColorStop(0.35, 'rgba(255,140,40,0.28)');
-    glow.addColorStop(1, 'rgba(255,90,10,0)');
+    glow.addColorStop(0, WEB ? 'rgba(150,230,255,0.75)' : 'rgba(255,214,140,0.75)');
+    glow.addColorStop(0.35, WEB ? 'rgba(50,160,255,0.28)' : 'rgba(255,140,40,0.28)');
+    glow.addColorStop(1, WEB ? 'rgba(20,90,255,0)' : 'rgba(255,90,10,0)');
     g.fillStyle = glow;
     g.fillRect(-128, -128, 256, 256);
-    for (const [r, inner, col] of [[112, 26, 'rgba(255,150,50,0.8)'], [78, 20, 'rgba(255,214,120,0.95)'], [42, 15, '#fffbe8']] as const) {
+    for (const [r, inner, col] of (WEB ? [[112, 26, 'rgba(60,170,255,0.8)'], [78, 20, 'rgba(140,230,255,0.95)'], [42, 15, '#f0fcff']] : [[112, 26, 'rgba(255,150,50,0.8)'], [78, 20, 'rgba(255,214,120,0.95)'], [42, 15, '#fffbe8']]) as [number, number, string][]) {
       g.fillStyle = col;
       g.beginPath();
       for (let i = 0; i < 18; i++) {
@@ -699,7 +700,8 @@ export class FirstPersonWeapon {
       const t = this.draw > 0 ? drawn : look >= 0 ? (look < 0.42 ? 1 - smoothstep(look, 0.2, 0.34) : clamp((look - 0.62) * 6, 0, 1)) : 1;
       const open = this.draw > 0 ? clamp((t - 0.62) / 0.1, 0, 1) : t;
       const b = this.rest('blade')!;
-      b.rotation.x = Math.PI * (1 - open) + (this.draw > 0 && t > 0.72 ? Math.sin((t - 0.72) * 70) * Math.exp(-(t - 0.72) * 22) * 0.12 : 0);
+      if (WEB) b.position.z += (1 - open) * 0.09;
+      else b.rotation.x = Math.PI * (1 - open) + (this.draw > 0 && t > 0.72 ? Math.sin((t - 0.72) * 70) * Math.exp(-(t - 0.72) * 22) * 0.12 : 0);
       if (this.draw > 0) rot.z += bump(t, 0.6, 0.8) * 0.12;
     } else if (rig.id === 'karambit') {
       // Kreist um den Ring am Finger

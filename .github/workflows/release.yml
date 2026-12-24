@@ -18,12 +18,12 @@ jobs:
       - run: npm ci
       # Die Rechner von GitHub sind langsamer, Simulationstests brauchen dort mehr als 5 s
       - run: npm test -- --testTimeout=30000
-      - run: npm run paket
+      - run: npm run paket:public
       - name: EXE zur Probe starten
         shell: pwsh
         run: |
           $env:VAULT_HOME = "$env:RUNNER_TEMP\vault"; $env:VAULT_PORT = '8107'
-          $p = Start-Process release\VaultProtocol.exe -PassThru
+          $p = Start-Process release-public\VaultProtocol.exe -PassThru
           $ok = $false
           foreach ($i in 1..60) {
             try { if ((Invoke-WebRequest http://127.0.0.1:8107/ -TimeoutSec 5).Content -match 'Vault') { $ok = $true; break } } catch { }
@@ -36,10 +36,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $sums = Get-FileHash release\VaultProtocol.exe, release\VaultProtocol.zip | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" }
+          $sums = Get-FileHash release-public\VaultProtocol.exe, release-public\VaultProtocol.zip | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" }
           $notes = @(
             '**VaultProtocol.exe** herunterladen und doppelklicken (Windows 10/11, 64 Bit). Die Datei ist nicht signiert, SmartScreen kann deshalb warnen: „Weitere Informationen“ > „Trotzdem ausführen“.', '',
             '**VaultProtocol.zip** enthält dasselbe Spiel für den Browser, Anleitung in der `LIESMICH.txt`.', '',
-            'Der Koop funktioniert nur im selben Netzwerk.', '', 'SHA-256:', '```') + $sums + '```'
+            'Der Koop funktioniert nur im selben Netzwerk, alle Spieler brauchen dieselbe Version.', '', '**Neu:** Englisch und Deutsch, 30 Erfolge, Überfall des Tages und der Woche, Controller, freie Tastenbelegung, Wiedereinstieg im Koop, eigene Waffennamen. Behoben: doppeltes Tempo im Koop, Fehler in der Werkstatt.', '', 'SHA-256:', '```') + $sums + '```'
           $notes | Out-File notes.md -Encoding utf8
-          gh release create $env:GITHUB_REF_NAME release/VaultProtocol.exe release/VaultProtocol.zip --title "Vault Protocol $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file notes.md
+          gh release create $env:GITHUB_REF_NAME release-public/VaultProtocol.exe release-public/VaultProtocol.zip --title "Vault Protocol $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file notes.md

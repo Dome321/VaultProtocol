@@ -26,6 +26,8 @@ describe('Waffenmodelle', () => {
     for (const slot of [...w.slots, 'skin'] as const) expect(rig.hotspots[slot], slot).toBeDefined();
     const s = new THREE.Box3().setFromObject(rig.group).getSize(new THREE.Vector3());
     const [min, max] = isMelee(w.id) ? [0.12, 0.6] : ['pistol', 'revolver', 'machinePistol'].includes(w.cls) ? [0.15, 0.5] : [0.4, 1.6];
+    // Nichts am Modell darf größer sein als die Waffe selbst, sonst zeigt die Werkstatt nur einen Punkt
+    expect(Math.max(s.x, s.y)).toBeLessThan(0.6);
     expect(s.z).toBeGreaterThan(min);
     expect(s.z).toBeLessThan(max);
     // Mündung zeigt nach −z

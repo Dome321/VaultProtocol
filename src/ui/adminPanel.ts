@@ -78,7 +78,7 @@ export function openAdminPanel(conn: KoopConnection, session: HeistSession | nul
           ${a.password ? '<button type="button" data-nopass="1">Entfernen</button>' : ''}
         </form>
         <p>${a.password ? 'Mitspieler von außerhalb können mit dem Passwort beitreten.' : 'Ohne Passwort kommen nur Geräte aus deinem eigenen Netz hinein.'}</p>
-        ${a.bans.length ? `<h3>Gesperrt</h3><ul>${a.bans.map((b) => `<li><span class="ap-name">${esc(b.name)}</span><span class="ap-addr">${b.address ? `Anschluss ${esc(b.address)}` : 'nur dieser Spieler'}</span><button type="button" data-unban="${b.id}">Aufheben</button></li>`).join('')}</ul>` : ''}
+        ${a.bans.length ? `<h3>Gesperrte Spieler</h3><ul>${a.bans.map((b) => `<li><span class="ap-name">${esc(b.name)}</span><span class="ap-addr">${b.address ? `Anschluss ${esc(b.address)}` : 'nur dieser Spieler'}</span><button type="button" data-unban="${b.id}">Aufheben</button></li>`).join('')}</ul>` : ''}
       </div>`;
     root.querySelector('.ap-main')!.scrollTop = top;
   };

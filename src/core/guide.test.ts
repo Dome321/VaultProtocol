@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Guide } from './guide';
 import { HeistSession } from './heist';
+import { applyLiving } from './living';
+import { resolveVariants } from './variants';
 import { distanceXZ, vec3 } from './math';
 import type { MissionDefinition } from './mission';
 
@@ -59,6 +61,17 @@ describe('Wegweiser führt auf jeder Karte bis zum Pflichtziel', () => {
   }
 });
 
+describe('Lebendige Karten bleiben lösbar', () => {
+  for (const m of MAPS.filter((x) => /^[ms]\d\d-/.test(x.id) && !x.convoy && !x.tutorial)) {
+    it(m.id, () => {
+      for (const seed of [21, 22, 23, 24]) {
+        const r = follow(applyLiving(resolveVariants(m, seed), seed));
+        expect(r.stuck, `Seed ${seed}: ${r.seen.slice(-14).join(' → ')}`).toBeNull();
+      }
+    });
+  }
+});
+
 describe('Wegweiser in Stücken', () => {
   it('liefert denselben Schritt wie am Stück berechnet', () => {
     for (const m of MAPS) {
@@ -68,5 +81,31 @@ describe('Wegweiser in Stücken', () => {
       for (let i = 0; i < 2000 && step === undefined; i++) step = g.tick(m.playerStart);
       expect(step, m.id).toEqual(g.next(m.playerStart));
     }
+  });
+});
+
+describe('Rollgitter bei Alarm', () => {
+  it('Casino: ein heruntergefahrenes Gitter wird als Hindernis angesagt, nicht durchlaufen', () => {
+    const m = MAPS.find((x) => x.id === 'm07-mirage')!;
+    const s = new HeistSession(m, () => false, undefined, { seed: 3 });
+    const g = new Guide(s) as unknown as { blockedDoor(a: unknown, b: unknown): string | null };
+    const [inside, outside] = [vec3(9.5, 0, -1.25), vec3(6.5, 0, -1.25)];
+    expect(g.blockedDoor(inside, outside)).toBeNull();
+    s.nav.spawn('shutterStaff');
+    s.nav.spawn('shutterCount');
+    if (!s.nav.connected(inside, outside)) expect(g.blockedDoor(inside, outside)).toMatch(/^shutter/);
+    expect(s.nav.blocks('shutterStaff')).toBe(true);
+  });
+});
+
+describe('Wegweiser endet in Reichweite', () => {
+  it('Sektor 4: vor dem Goldcontainer steht man nah genug am Siegel', () => {
+    const m = MAPS.find((x) => x.id === 'm04-sektor4')!;
+    const s = new HeistSession(m, () => false, undefined, { seed: 3 });
+    s.inventory.add('drill');
+    const seal = s.interactables.find((i) => i.id === 'goldDoor')!;
+    const step = new Guide(s).next(vec3(-15, 0, 21.5));
+    expect(step?.text).toBe(seal.label);
+    expect(distanceXZ(step!.path.at(-1)!, seal.pos)).toBeLessThan(seal.radius - 0.2);
   });
 });

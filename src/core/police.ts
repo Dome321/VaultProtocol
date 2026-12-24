@@ -1,3 +1,4 @@
+import { kennung } from '../i18n/lang';
 import { hitChance, missPoint } from './combat';
 import type { PathFn } from './guard';
 import { angleXZ, distance, distanceXZ, normalizeXZ, sub, vec3, type Rng, type Vec3, wrapAngle } from './math';
@@ -44,6 +45,10 @@ export const ROLE_STATS: Record<PoliceRole, RoleStats> = {
 /** Halber Öffnungswinkel, in dem der Schild Schüsse abfängt. */
 /** Ab dem Zugriff: so viele Sekunden ohne Sichtkontakt, dann ortet die Zentrale den Spieler. */
 export const POLICE_INTEL_AFTER = 15;
+/** So lange (s) taumelt eine getroffene Einheit, danach ist sie `STEADY` s lang standfest. */
+export const STAGGER = 0.4;
+const STEADY = 0.9;
+const SHIELD_SHOVE = 60;
 export const SHIELD_ARC = (65 * Math.PI) / 180;
 
 /** So nah kommt keine Einheit an einen Spieler heran; sonst steht sie ihm im Gesicht. */
@@ -93,6 +98,18 @@ export const DEFAULT_POLICE: PoliceConfig = {
   reactionTime: 0.6,
 };
 
+/** Treffer wirft die Einheit kurz aus dem Tritt, außer sie hat sich gerade erst gefangen. */
+function stagger(u: PoliceUnit, time: number): void {
+  if (u.steady > 0) return;
+  u.stagger = time;
+  u.steady = time + STEADY;
+}
+
+export function recover(u: PoliceUnit, dt: number): void {
+  u.stagger = Math.max(0, u.stagger - dt);
+  u.steady = Math.max(0, u.steady - dt);
+}
+
 export class PoliceUnit {
   state: PoliceUnitState = 'advance';
   health: number;
@@ -114,6 +131,11 @@ export class PoliceUnit {
   decide = 0;
   /** Restzeit unter Beschuss. */
   suppressed = 0;
+  /** Taumelt nach einem Treffer: steht und schießt nicht. */
+  stagger = 0;
+  /** Danach kurz standfest, damit Dauerfeuer niemanden festnagelt. */
+  steady = 0;
+
   /** Wartet, bis die Kameraden in Stellung sind. */
   held = 0;
   /** Prüft alle 1,5 s, ob die Einheit wirklich vorankommt. */
@@ -280,10 +302,14 @@ export class PoliceDirector {
   }
 
   /** Schaden an einer Einheit. 'blocked' = vom Schild abgefangen. */
-  damageUnit(id: string, amount: number, from: Vec3): 'blocked' | 'hit' | 'down' | null {
+  damageUnit(id: string, amount: number, from: Vec3, head = false): 'blocked' | 'hit' | 'down' | null {
     const u = this.units.find((x) => x.id === id);
     if (!u?.alive) return null;
-    if (u.role === 'shield' && angleXZ(u.facing, sub(from, u.pos)) < SHIELD_ARC) return 'blocked';
+    if (u.role === 'shield' && angleXZ(u.facing, sub(from, u.pos)) < SHIELD_ARC) {
+      // Schwere Treffer drücken auch den Schildträger kurz zurück
+      if (amount >= SHIELD_SHOVE) stagger(u, STAGGER);
+      return 'blocked';
+    }
     u.health -= amount;
     // Getroffene Einheiten wissen, woher geschossen wurde
     this.lastKnown = feetOf(from);
@@ -301,6 +327,7 @@ export class PoliceDirector {
       u.mover.stop();
       return 'down';
     }
+    stagger(u, head ? STAGGER * 2 : STAGGER);
     return 'hit';
   }
 
@@ -393,7 +420,7 @@ export class PoliceDirector {
     const way = this.ways[entryIndex];
     const at = way?.from ?? e;
     const pos = vec3(at.x + off, 0, at.z + (((n >> 1) % 2) - 0.5) * 0.6);
-    const label = role === 'shield' ? 'Schild' : role === 'swat' ? 'Einsatzkraft' : 'Streife';
+    const label = kennung(role === 'shield' ? 'Schild' : role === 'swat' ? 'Einsatzkraft' : 'Streife');
     const unit = new PoliceUnit(`${label} ${n + 1}`, role, task, pos, { ...e }, this.pathFn);
     if (way) {
       // Vor der Tür kurz sammeln, dann mitten hindurch
@@ -491,6 +518,7 @@ export class PoliceDirector {
     u.fireCooldown -= dt;
     u.decide -= dt;
     u.suppressed = Math.max(0, u.suppressed - dt);
+    recover(u, dt);
     if (sees && u.aim <= dt) this.call(dist < 9 && !this.called.has('surrender') ? 'surrender' : 'contact', u);
     if (u.suppressed > SUPPRESSED - dt * 1.5) this.call(this.stage < 3 && this.aliveUnits().length < 3 ? 'backup' : 'hit', u);
     if (!sees && u.unseen > 5 && u.unseen < 5 + dt * 1.5 && u.state === 'cover') this.call('lost', u);
@@ -499,7 +527,11 @@ export class PoliceDirector {
 
     const target = this.lastKnown;
     let moving = false;
-    if (this.walkIn(u, dt)) moving = u.approach.length > 1 || u.door === null || this.isOpen(u.door);
+    if (u.stagger > 0) {
+      // Taumelt: erst fangen, dann weiter
+      u.mover.stop();
+      u.goal = null;
+    } else if (this.walkIn(u, dt)) moving = u.approach.length > 1 || u.door === null || this.isOpen(u.door);
     else if (u.task === 'hold') {
       moving = !sees && u.mover.moveTo(u.holdPoint, st.speed, dt) === 'moving';
     } else if (u.role === 'shield' && target) {
@@ -553,7 +585,7 @@ export class PoliceDirector {
     u.state = sees ? 'engage' : moving ? 'advance' : 'cover';
 
     // Schießen
-    const ready = sees && dist <= st.range && u.aim >= this.cfg.reactionTime && u.fireCooldown <= 0;
+    const ready = u.stagger <= 0 && sees && dist <= st.range && u.aim >= this.cfg.reactionTime && u.fireCooldown <= 0;
     const blocked = ready ? this.lineBlocked(u, eye, tgt.pos, ctx) : null;
     if (blocked) {
       // Nicht durch Unbeteiligte oder Kameraden schießen: kurz warten und eine andere Stellung suchen

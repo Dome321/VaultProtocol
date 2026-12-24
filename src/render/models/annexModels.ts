@@ -138,6 +138,45 @@ export const ANNEX_MODELS: Record<string, Build> = {
     }
     return { solid, glow };
   },
+  // Schmelzofen: Kessel mit glühender Öffnung, Abzug und Bedienkasten
+  schmelzofen: (w, h, d) => {
+    const solid: Part[] = [[0, 0.15, 0, w, 0.3, d, DARK], [-w * 0.18, h * 0.42, -0.05, w * 0.6, h * 0.66, d - 0.2, '#5b4a42'], [-w * 0.18, h * 0.8, -0.05, w * 0.5, h * 0.14, d - 0.5, '#6f5b50'], [-w * 0.18, h * 0.93, -0.1, 0.7, h * 0.14, 0.7, STEEL]];
+    // Rahmen der Ofenöffnung, Nieten, Rohre
+    for (const s of [-1, 1]) solid.push([-w * 0.18 + s * 0.62, h * 0.4, d / 2 - 0.12, 0.14, 1, 0.12, DARK], [-w * 0.18, h * 0.4 + s * 0.5, d / 2 - 0.12, 1.38, 0.14, 0.12, DARK], [-w * 0.18 + s * 0.98, h * 0.4, d / 2 - 0.13, 0.08, 1.3, 0.06, STEEL]);
+    solid.push([w * 0.34, h * 0.3, 0, w * 0.24, h * 0.42, d - 0.7, MACHINE], [w * 0.34, h * 0.46, d / 2 - 0.4, w * 0.2, 0.34, 0.2, MACHINE_LIGHT, -0.4], [w * 0.34, h * 0.68, -0.2, 0.24, h * 0.4, 0.24, STEEL], [w * 0.18, h * 0.86, -0.2, w * 0.34, 0.2, 0.2, STEEL]);
+    for (let i = 0; i < 3; i++) solid.push([w * 0.34 - 0.24 + i * 0.24, h * 0.32, d / 2 - 0.33, 0.12, 0.12, 0.05, i === 1 ? YELLOW : '#c2382b']);
+    return { solid, glow: [[-w * 0.18, h * 0.4, d / 2 - 0.14, 1.1, 0.86, 0.03, '#ff8a2a'], [-w * 0.18, h * 0.3, d / 2 - 0.115, 0.96, 0.4, 0.02, '#ffd070']] };
+  },
+  // Gießbett: Tisch mit Barrenformen und Gießrinne
+  giessbett: (w, h, d) => {
+    const solid: Part[] = [[0, h - 0.08, 0, w, 0.16, d, '#4a4f54'], [0, 0.3, 0, w - 0.5, 0.6, d - 0.5, MACHINE], [-w / 2 + 0.3, h + 0.1, 0, 0.5, 0.2, 0.4, DARK]];
+    for (const [x] of evenly(w - 0.9, 0.42)) for (const z of [-0.3, 0.3]) solid.push([x + 0.3, h + 0.03, z, 0.34, 0.06, 0.18, '#2b2f33'], [x + 0.3, h + 0.062, z, 0.27, 0.012, 0.11, '#6b5a34']);
+    return { solid, glow: [[-w / 2 + 0.3, h + 0.206, 0, 0.36, 0.012, 0.16, '#ff9a3a']] };
+  },
+  // Ermittlungswand: Fotos, Zettel und rote Fäden zwischen ihnen
+  fallwand: (w, h, d, seed) => {
+    const r = dice(seed);
+    const solid: Part[] = [[0, h * 0.56, 0, w, h * 0.78, 0.06, '#8a6b48'], ...[-1, 1].map((s): Part => [s * (w / 2 - 0.05), h / 2, 0, 0.08, h, d * 0.6, DARK]), [0, h - 0.04, 0, w, 0.07, 0.1, DARK]];
+    const pins: [number, number][] = [];
+    for (const [x, n] of evenly(w - 0.5, 0.62)) for (const row of [0, 1, 2]) {
+      const px = x + (r() - 0.5) * (n - 0.42);
+      const py = h * 0.33 + row * 0.52 + (r() - 0.5) * 0.12;
+      const photo = r() < 0.55;
+      solid.push([px, py, 0.04, photo ? 0.3 : 0.22, photo ? 0.36 : 0.28, 0.012, photo ? '#f1ede2' : ['#f3df8a', '#d9e3ea', '#f1ede2'][Math.floor(r() * 3)]]);
+      if (photo) solid.push([px, py + 0.03, 0.048, 0.25, 0.25, 0.01, '#4a5660'], [px, py - 0.02, 0.055, 0.13, 0.12, 0.01, '#b9896a'], [px, py + 0.06, 0.056, 0.14, 0.05, 0.012, ['#3a2a20', '#8b8f92', '#b08a3e'][Math.floor(r() * 3)]]);
+      else for (let k = 0; k < 3; k++) solid.push([px, py + 0.07 - k * 0.06, 0.048, 0.15, 0.012, 0.006, '#50565b']);
+      if (r() < 0.7) pins.push([px, py + (photo ? 0.16 : 0.12)]);
+    }
+    pins.forEach(([x, y], i) => {
+      solid.push([x, y, 0.07, 0.035, 0.035, 0.03, '#c2382b']);
+      const n = pins[i + 1];
+      if (!n || Math.abs(n[0] - x) > 1.3) return;
+      // Faden in kurzen Stücken, weil sich Teile nur um x und y drehen lassen
+      const steps = 14;
+      for (let k = 0; k < steps; k++) solid.push([x + ((n[0] - x) * (k + 0.5)) / steps, y + ((n[1] - y) * (k + 0.5)) / steps, 0.075, Math.abs(n[0] - x) / steps + 0.008, Math.abs(n[1] - y) / steps + 0.008, 0.006, '#c2382b']);
+    });
+    return { solid };
+  },
   konsole: (w, h, d) => ({
     solid: [[0, 0.38, -0.05, w, 0.76, d - 0.2, '#3a444b'], [0, 0.8, 0.05, w + 0.04, 0.06, d - 0.05, '#7d888e'], [0, 0.86, 0.2, w - 0.3, 0.05, 0.34, DARK, 0.16], ...evenly(w - 0.5, 0.13).map(([x], i): Part => [x, 0.9, 0.16 + (i % 3) * 0.07, 0.06, 0.03, 0.04, ['#c2382b', '#d9dcd9', YELLOW, '#4d9360'][i % 4]]),
       ...evenly(w - 0.1, 0.8).flatMap(([x, n]): Part[] => [[x, h + 0.12, -0.22, n - 0.08, 0.5, 0.05, DARK, -0.08], [x, 0.92, -0.24, 0.08, 0.24, 0.06, DARK]])],

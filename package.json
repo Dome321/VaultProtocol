@@ -1,7 +1,7 @@
 {
   "name": "vault-protocol",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "host": "vite build && tsx server/relay.ts",
-    "paket": "npm run build && node scripts/paket.mjs"
+    "paket": "npm run build && node scripts/paket.mjs",
+    "paket:public": "set VAULT_EDITION=public&& npm run paket",
+    "web": "tsc --noEmit && node scripts/web.mjs",
+    "steam": "tsc --noEmit && tsc --noEmit -p desktop && node scripts/steam.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

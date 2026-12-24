@@ -1,3 +1,4 @@
+import { WEB } from '../edition';
 import {
   loadSettings,
   sanitizeSettings,
@@ -47,19 +48,20 @@ export function onUserSettingsChange(fn: (s: Settings) => void): () => void {
   return () => listeners.delete(fn);
 }
 
-export const KEYBINDINGS: readonly { action: string; keys: string }[] = [
-  { action: 'Laufen', keys: 'W A S D' },
-  { action: 'Rennen (laut) / Ducken (leise)', keys: 'Shift / C' },
-  { action: 'Springen', keys: 'Leertaste' },
-  { action: 'Halten: benutzen, fesseln, überwältigen', keys: 'F' },
-  { action: 'Leute bedrohen, Wache stoppen', keys: 'Q' },
-  { action: 'Hände frei / Waffen / Ausrüstung', keys: '1 / 2 bis 6 / E' },
-  { action: 'Schießen / Zielen / Nachladen', keys: 'Maus links / rechts / R' },
-  { action: 'Münze werfen / Kameras stören', keys: 'T / H' },
-  { action: 'Tasche oder Körper ablegen', keys: 'G' },
-  { action: 'Halten: Übersicht', keys: 'Tab' },
-  { action: 'Wegweiser an und aus / Plan', keys: 'B / N' },
-  { action: 'Halten: Komplizin Mara rufen', keys: 'V' },
-  { action: 'Waffe ansehen / Ton aus', keys: 'I / M' },
-  { action: 'Pause', keys: 'Esc' },
+/** Kurzübersicht mit den Standardtasten; angezeigt wird die eigene Belegung (`shownKey`). */
+export const KEYBINDINGS: readonly { action: string; keys: string[] }[] = [
+  { action: 'Laufen', keys: ['W A S D'] },
+  { action: 'Rennen (laut) / Ducken (leise)', keys: ['Shift', 'C'] },
+  { action: 'Springen', keys: ['Leertaste'] },
+  { action: 'Halten: benutzen, fesseln, überwältigen', keys: ['F'] },
+  { action: 'Leute bedrohen, Wache stoppen', keys: ['Q'] },
+  { action: 'Hände frei / Waffen / Ausrüstung', keys: ['1', '2 bis 6', 'E'] },
+  { action: 'Schießen / Zielen / Nachladen', keys: ['Maus links', 'rechts', 'R'] },
+  { action: 'Münze werfen / Kameras stören', keys: ['T', 'H'] },
+  { action: 'Tasche oder Körper ablegen', keys: ['G'] },
+  { action: 'Halten: Übersicht', keys: ['Tab'] },
+  { action: 'Wegweiser an und aus / Plan', keys: ['B', 'N'] },
+  { action: 'Halten: Komplizin Mara rufen', keys: ['V'] },
+  { action: 'Waffe ansehen / Ton aus', keys: ['I', 'M'] },
+  { action: 'Pause', keys: WEB ? ['P'] : ['Esc', 'P'] },
 ];

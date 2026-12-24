@@ -1,3 +1,5 @@
+import { padContext, type PadContext } from '../input/gamepad';
+import { inPlay, inputDevice, padPlaying, playWithPad, releasePointer, stick } from '../input/pointer';
 import { loadShots } from '../audio/shotSamples';
 import * as THREE from 'three';
 import { heistAudio, type SoundWorld } from '../audio/sound';
@@ -50,12 +52,25 @@ export class WeaponTrial {
     this.hud.className = 'arm-trial';
     this.hud.innerHTML = `<div class="tr-cross"></div><div class="tr-last"></div>
       <div class="tr-box"><strong></strong><b class="tr-ammo"></b><span class="tr-rate"></span></div>
-      <div class="tr-keys"><b>Linksklick</b> ${this.state.weapon.melee ? 'zuschlagen' : 'schießen  <b>Rechtsklick</b> zielen  <b>R</b> nachladen'}  <b>I</b> betrachten  <b>Esc</b> zurück zur Werkstatt</div>`;
+      <div class="tr-keys">${this.keysText()}</div>`;
     this.hud.querySelector('strong')!.textContent = weaponById(build.id)!.name;
     document.body.appendChild(this.hud);
     this.listen();
     this.sound([{ type: 'weaponSwitched', operative: 0, index: 0 }]);
-    void Promise.resolve(canvas.requestPointerLock?.()).catch(() => undefined);
+    if (inputDevice() === 'pad') {
+      this.padBefore = { ...padContext };
+      Object.assign(padContext, { place: 'mission', canUse: () => false });
+      playWithPad();
+    } else void Promise.resolve(canvas.requestPointerLock?.()).catch(() => undefined);
+  }
+
+  /** Belegung des Controllers vor dem Schießstand. */
+  private padBefore: PadContext | null = null;
+
+  private keysText(): string {
+    const pad = inputDevice() === 'pad';
+    const k = (keys: string, onPad: string): string => `<b>${pad ? onPad : keys}</b>`;
+    return `${k('Linksklick', 'RT')} ${this.state.weapon.melee ? 'zuschlagen' : `schießen  ${k('Rechtsklick', 'LT')} zielen  ${k('R', 'X')} nachladen`}  ${k('I', 'R3')} betrachten  ${k('Esc', 'Menü')} zurück zur Werkstatt`;
   }
 
   private on<K extends keyof WindowEventMap>(t: Window | Document | HTMLElement, type: K | 'pointerlockchange', fn: (e: WindowEventMap[K]) => void): void {
@@ -66,7 +81,7 @@ export class WeaponTrial {
   private listen(): void {
     let locked = false;
     this.on(document, 'pointerlockchange', () => {
-      if (document.pointerLockElement === this.canvas) locked = true;
+      if (inPlay()) locked = true;
       else if (locked) this.exit();
     });
     this.on(window, 'keydown', (e) => {
@@ -74,17 +89,18 @@ export class WeaponTrial {
       if (e.code === 'Escape') return this.exit();
       if (e.repeat) return;
       this.keys.add(e.code);
-      if (e.code === 'KeyI') this.view.triggerInspect();
+      if (e.code === 'KeyI' || (e.code === 'KeyV' && padPlaying())) this.view.triggerInspect();
       if (e.code === 'KeyR') {
         if (this.state.weapon.melee) this.view.triggerInspect();
         else this.reload();
       }
     });
     this.on(window, 'keyup', (e) => void this.keys.delete(e.code));
-    this.on(this.canvas, 'mousedown', (e) => {
+    this.on(window, 'mousedown', (e) => {
+      if (e.target !== this.canvas && !inPlay()) return;
       if (e.button === 0) this.firing = true;
       if (e.button === 2) this.aiming = true;
-      this.drag = document.pointerLockElement !== this.canvas;
+      this.drag = !inPlay();
     });
     this.on(window, 'mouseup', (e) => {
       if (e.button === 0) this.firing = false;
@@ -93,7 +109,7 @@ export class WeaponTrial {
     });
     this.on(this.canvas, 'contextmenu', (e) => e.preventDefault());
     this.on(window, 'mousemove', (e) => {
-      if (!this.drag && document.pointerLockElement !== this.canvas) return;
+      if (!this.drag && !inPlay()) return;
       const sens = 0.0022 * this.settings.mouseSensitivity * (this.camera.fov / this.settings.fov);
       this.yaw -= e.movementX * sens;
       this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * sens * (this.settings.invertY ? -1 : 1), -1.3, 1.3);
@@ -195,9 +211,9 @@ export class WeaponTrial {
     const w = s.weapon;
     if (s.tick(dt)) this.sound([{ type: 'reload', done: true }]);
     s.aiming = this.aiming && !w.melee;
-    const f = Number(this.keys.has('KeyW')) - Number(this.keys.has('KeyS'));
-    const r = Number(this.keys.has('KeyD')) - Number(this.keys.has('KeyA'));
-    const n = Math.hypot(f, r) || 1;
+    const f = Number(this.keys.has('KeyW')) - Number(this.keys.has('KeyS')) + stick.y;
+    const r = Number(this.keys.has('KeyD')) - Number(this.keys.has('KeyA')) + stick.x;
+    const n = Math.max(1, Math.hypot(f, r));
     const p = this.camera.position;
     const [px, pz] = [p.x, p.z];
     const step = (WALK * dt * (s.aiming ? 0.6 : 1)) / n;
@@ -248,7 +264,8 @@ export class WeaponTrial {
     this.hud.remove();
     this.keys.clear();
     this.firing = this.aiming = this.drag = false;
-    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    releasePointer();
+    if (this.padBefore) Object.assign(padContext, this.padBefore);
     this.view.dispose();
     this.camera.removeFromParent();
     this.onExit();

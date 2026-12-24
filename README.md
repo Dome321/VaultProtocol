@@ -14,11 +14,11 @@ Die EXE öffnet das Spiel in einem eigenen Fenster (über Edge oder Chrome) und 
 
 ## Was drin ist
 
-- 20 Karten, von der Tankstelle über Juwelier, Casino und Hotel bis zur Zentralbank
+- 19 Überfälle, von der Tankstelle über Juwelier, Casino und Hotel bis zur Bundesreserve, dazu jeden Tag und jede Woche ein neuer
 - Wachen, Kameras, Laser, Zivilisten und Polizei, leise oder laut lösbar
-- 25 Schusswaffen und mehrere Messer mit Aufsätzen, Lackierungen und Schießstand
-- Eigenes Hauptquartier zum Einrichten, Figur zum Anpassen, Karriere mit Stufen
-- Koop bis 4 Spieler im selben Netzwerk, der Gastgeber-PC ist der Server
+- 25 Schusswaffen und 5 Messer mit Aufsätzen, Lackierungen und Schießstand
+- Eigenes Hauptquartier zum Einrichten, Figur zum Anpassen, Karriere mit Stufen und 30 Erfolgen
+- Koop bis 4 Spieler im selben Netzwerk, der Gastgeber-PC ist der Server. Wer rausfliegt, kommt in den laufenden Einsatz zurück
 
 | Bank | Casino | Hotel |
 | --- | --- | --- |
@@ -31,11 +31,13 @@ Die EXE öffnet das Spiel in einem eigenen Fenster (über Edge oder Chrome) und 
 | W A S D, Maus | laufen, umsehen |
 | Umschalt, C, Leertaste | rennen, ducken, springen |
 | F | benutzen, halten für längere Aktionen |
-| 1 bis 4, Mausrad | Hände, Waffen, Messer |
+| 1 bis 6, Mausrad | Hände, Waffen, Messer |
 | R, Q | nachladen, drohen |
 | G | Beutetasche ablegen |
 | B | Hilfen (Pfeile und Tipps) ein und aus |
 | Tab, Esc | Übersicht, Pause |
+
+Alle Tasten lassen sich ändern, ein Controller geht auch. Das Spiel gibt es auf Deutsch und Englisch.
 
 ## Mit Freunden
 
@@ -56,6 +58,6 @@ TypeScript, Three.js, Rapier und Vite. Die Spiellogik liegt ohne Grafik in `src/
 
 ## Rechte
 
-Eigenständiges Spiel, frei erfundene Orte und Figuren. Waffennamen gehören ihren jeweiligen Inhabern, es besteht keine Verbindung zu den Herstellern.
+Eigenständiges Spiel, frei erfundene Orte und Figuren. Die Waffennamen sind ausgedacht, es besteht keine Verbindung zu Herstellern.
 
 Der Quelltext ist einsehbar, steht aber unter keiner freien Lizenz: Alle Rechte vorbehalten. Fremde Bestandteile: Three.js und ws (MIT), Rapier (Apache 2.0), Schrift Barlow (SIL OFL 1.1), Schussaufnahmen aus der [Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) (CC0).

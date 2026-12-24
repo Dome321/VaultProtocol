@@ -45,9 +45,9 @@ export const DRUCKEREI: Annex = {
     { id: 'papierEin', label: 'Papier einlegen', pos: vec3(30, 1.2, -5.25), radius: 2, holdTime: 3, requires: 'papier', show: 'none', effect: { give: 'papierDrin' } },
     {
       id: 'druckstart', label: 'Druckauftrag starten', pos: vec3(29, 1.2, 0.95), radius: 2, holdTime: 2, requires: ['platteDrin', 'papierDrin', 'seriennummern'], show: 'none',
-      effect: { timelock: { duration: 60, label: 'Druckauftrag' }, spawnLoot: [{ kind: 'cash', value: 70000, objective: 'druck' }, { kind: 'cash', value: 70000, objective: 'druck' }] },
+      effect: { timelock: { duration: 60, label: 'Druckauftrag' }, spawnLoot: [{ kind: 'cash', value: 50000, objective: 'druck' }, { kind: 'cash', value: 50000, objective: 'druck' }] },
     },
-    { id: 'fehldrucke', label: 'Fehldrucke für Sammler einpacken', pos: vec3(36.9, 1.2, -5), radius: 2, holdTime: 2.5, show: 'none', effect: { loot: 40000, bagKind: 'bonds' } },
+    { id: 'fehldrucke', label: 'Fehldrucke für Sammler einpacken', pos: vec3(36.9, 1.2, -5), radius: 2, holdTime: 2.5, show: 'none', effect: { loot: 30000, bagKind: 'bonds' } },
   ],
   guards: [
     { id: 'Druckaufsicht', pos: vec3(22.2, 0, -7.6), waypoints: [vec3(22.2, 0, -7.6), vec3(33, 0, -7.6), vec3(33, 0, -1), vec3(22.2, 0, -1)] },

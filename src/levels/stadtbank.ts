@@ -38,6 +38,8 @@ const blocks: Block[] = [
   item('theke', -8.6, 7, 6.4, 1.1, 0.8, { face: 's' }), item('automat', -13.3, 1.4, 0.8, 1.9, 0.9), item('automat', -13.3, 8.8, 0.8, 1.9, 0.9),
   item('sofa', 5.3, 8, 0.9, 0.9, 2.4), item('schreibtisch', 1.6, 7.6, 1.8, 0.8, 0.9, { face: 's' }),
   item('pflanze', 5.2, 1, 0.9, 1.7, 0.9), item('pflanze', -13.3, 4.6, 0.9, 1.7, 0.9),
+  item('absperrband', -8.6, 4.5, 4.2, 1, 0.12, { face: 's', opaque: false }), item('auszugdrucker', -13.35, 7.75, 0.6, 1.6, 0.6, { face: 'e' }), item('schreibpult', -4.6, 0.62, 1.2, 1.05, 0.55, { face: 'n' }),
+  item('prospekte', -2.4, 9.6, 0.8, 1.6, 0.4, { face: 's' }), { pos: vec3(-8.6, 2.55, 9.8), size: vec3(2.6, 1.05, 0.08), kind: 'prop', model: 'kurstafel', face: 's' },
   // Leitung
   item('schreibtisch', 10.4, 5.6, 2.4, 0.8, 1.1, { face: 's' }), item('aktenregal', 10, 9.6, 5, 2.2, 0.5), item('tresor', 13.2, 8.9, 1, 1.4, 0.9),
   // Tresorraum

@@ -80,4 +80,18 @@ describe('Erscheinende Blöcke', () => {
     nav.spawn('shutter');
     expect(nav.isWalkable(gap)).toBe(false);
   });
+
+  it('Türblatt im Weg: der Weg führt außen herum, ohne die Karte für andere zu verändern', () => {
+    const nav = new NavGrid([{ pos: vec3(0, -0.1, 0), size: vec3(12, 0.2, 12), kind: 'floor' }]);
+    const run = (leaf: { x: number; z: number }) => nav.pathSearch(vec3(-4, 0, 0), vec3(4, 0, 0), [{ pos: vec3(0, 0, 0), size: leaf, yaw: Math.PI / 2 }])(Infinity);
+    const around = run({ x: 2, z: 0.1 })!;
+    expect(around.length).toBeGreaterThan(1);
+    expect(Math.max(...around.map((p) => Math.abs(p.z)))).toBeGreaterThan(1);
+    expect(nav.findPath(vec3(-4, 0, 0), vec3(4, 0, 0))).toHaveLength(1);
+    // Sperrt das Blatt alles, gilt der normale Weg
+    let path: ReturnType<typeof run> | undefined;
+    const all = nav.pathSearch(vec3(-4, 0, 0), vec3(4, 0, 0), [{ pos: vec3(0, 0, 0), size: { x: 30, z: 0.1 }, yaw: Math.PI / 2 }]);
+    for (let k = 0; k < 6 && path === undefined; k++) path = all(Infinity);
+    expect(path).toHaveLength(1);
+  });
 });

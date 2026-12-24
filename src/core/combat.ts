@@ -238,6 +238,13 @@ export interface ShotResult {
   target: ShotTarget | null;
 }
 
+/** Ab diesem Anteil der Körperhöhe zählt ein Treffer als Kopftreffer. */
+export const HEAD_FROM = 0.83;
+export const HEAD_DAMAGE = 2;
+
+/** Trifft der Strahl bei `at` den Kopf? */
+export const isHeadshot = (at: Vec3, t: ShotTarget): boolean => at.y >= t.pos.y + t.height * HEAD_FROM;
+
 /**
  * Schuss entlang dir (normalisiert): nächstes Ziel mit freier Sichtlinie, sonst der Wandtreffer
  * (per Halbierungssuche über die Sichtlinien-Funktion) bzw. das Reichweitenende.

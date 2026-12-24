@@ -1,3 +1,4 @@
+import { gateOpen } from './levelgate';
 /**
  * Eigene Figur: Aussehen (Maske, Kleidung, Abzeichen) und nützliche Ausrüstung (Schuhe, Handschuhe, Rucksack).
  * Reine Daten, die Modelle dazu stehen in `render/models/character.ts`.
@@ -96,10 +97,11 @@ export const newCharacter = (): CharacterState => ({ owned: [], fit: { ...DEFAUL
 export const ownsPart = (c: CharacterState, id: string): boolean => c.owned.includes(id) || byId.get(id)?.price === 0;
 
 /** Teil kaufen und gleich anziehen. */
-export function buyPart(w: { balance: number }, c: CharacterState, id: string): 'ok' | 'insufficientFunds' | 'alreadyOwned' | 'unknown' {
+export function buyPart(w: { balance: number; xp?: number }, c: CharacterState, id: string): 'ok' | 'locked' | 'insufficientFunds' | 'alreadyOwned' | 'unknown' {
   const item = byId.get(id);
   if (!item) return 'unknown';
   if (ownsPart(c, id)) return 'alreadyOwned';
+  if (!gateOpen(w.xp, id)) return 'locked';
   if (w.balance < item.price) return 'insufficientFunds';
   w.balance -= item.price;
   c.owned.push(id);

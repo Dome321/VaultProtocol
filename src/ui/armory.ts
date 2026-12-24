@@ -1,3 +1,5 @@
+import { num } from '../i18n/lang';
+import { gateOf, gateOpen } from '../core/levelgate';
 import './armory.css';
 import {
   applyOwned, buildOf, cartFor, cartTotal, checkout, isCarried, leaveHome, takeAlong, type CartItem,
@@ -31,7 +33,7 @@ const KNIFE_BARS = [['damage', 'Schaden'], ['precision', 'Reichweite'], ['fireRa
 /** Beschriftung über oder unter der Waffe. */
 const ABOVE = new Set<Spot>(['sight', 'barrel', 'skin', 'blade', 'muzzle']);
 const spotName = (s: Spot): string => (s === 'skin' ? 'Tarnung' : SLOT_LABEL_DE[s]);
-const secs = (n: number): string => `${n.toLocaleString('de-DE', { maximumFractionDigits: 1 })} s`;
+const secs = (n: number): string => `${num(n, { maximumFractionDigits: 1 })} s`;
 const clone = (b: WeaponBuild): WeaponBuild => ({ ...b, attachments: { ...b.attachments }, ...(b.reticle ? { reticle: { ...b.reticle } } : {}) });
 
 /** Entwürfe und Warenkorb überleben das Schließen, bis die Seite neu lädt. */
@@ -126,7 +128,9 @@ export function showArmory(state: CampaignState, onSave: () => void, onClose: ()
     const list = items();
     const sum = cartTotal(list);
     if (!list.length) return;
-    if (checkout(state, a, wishes(), discount) !== 'ok') say(`Es fehlen ${cash(sum - state.balance)}.`, true);
+    const late = list.find((i) => i.kind === 'weapon' && !gateOpen(state.xp, i.id));
+    if (late) say(`${late.name} gibt es ab Stufe ${gateOf(late.id)}.`, true);
+    else if (checkout(state, a, wishes(), discount) !== 'ok') say(`Es fehlen ${cash(sum - state.balance)}.`, true);
     else {
       for (const b of wishes()) drafts.delete(b.id);
       wanted.clear();
@@ -240,7 +244,7 @@ export function showArmory(state: CampaignState, onSave: () => void, onClose: ()
       const w = el.dataset.weapon as WeaponId;
       el.classList.toggle('on', w === id);
       el.classList.toggle('mine', owned(w));
-      const text = isCarried(a, w) ? 'dabei' : owned(w) ? 'zu Hause' : wanted.has(w) ? 'im Korb' : cash(weaponById(w)!.price);
+      const text = isCarried(a, w) ? 'dabei' : owned(w) ? 'zu Hause' : wanted.has(w) ? 'im Korb' : !gateOpen(state.xp, w) ? `Stufe ${gateOf(w)}` : cash(weaponById(w)!.price);
       const s = el.querySelector('span')!;
       if (s.textContent !== text) s.textContent = text;
       const c = thumbs.get(w)!;
@@ -265,7 +269,9 @@ export function showArmory(state: CampaignState, onSave: () => void, onClose: ()
         : `<button data-do="take">Mitnehmen</button><em>${isMelee(id) ? 'Ein Messer passt ins Gepäck' : `${guns} von ${MAX_GUNS} Schusswaffen dabei`}</em>`
       : wanted.has(id)
         ? '<button data-do="unwant">Aus dem Warenkorb nehmen</button>'
-        : `<button class="yes" data-do="want">In den Warenkorb</button><em>${cash(d.price)}</em>`;
+        : !gateOpen(state.xp, id)
+          ? `<em>Gibt es ab Stufe ${gateOf(id)}. Testen kannst du sie schon.</em>`
+          : `<button class="yes" data-do="want">In den Warenkorb</button><em>${cash(d.price)}</em>`;
     q('.ar-carry').innerHTML = `${buttons}<button data-do="test">Testen</button>`;
   };
 

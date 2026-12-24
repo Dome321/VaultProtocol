@@ -9,6 +9,7 @@ export class Discovery {
   private ready = false;
   private announced = false;
   private lastAsk = 0;
+  private readonly timer: ReturnType<typeof setInterval>;
 
   /** `summary` liefert null, solange niemand in der eigenen Lobby sitzt. */
   constructor(private readonly ownId: string, private readonly summary: () => GameSummary | null) {
@@ -28,7 +29,7 @@ export class Discovery {
       this.socket.setBroadcast(true);
       this.ready = true;
     });
-    setInterval(() => this.announce(), 2000).unref();
+    this.timer = setInterval(() => this.announce(), 2000).unref();
   }
 
   /** Aktuelle Liste; fragt dabei höchstens jede Sekunde neu nach. */
@@ -38,6 +39,12 @@ export class Discovery {
       this.shout({ vp: 1, t: 'ask' });
     }
     return this.games.list(Date.now());
+  }
+
+  close(): void {
+    clearInterval(this.timer);
+    this.ready = false;
+    this.socket.close();
   }
 
   announce(): void {

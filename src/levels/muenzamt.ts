@@ -3,6 +3,7 @@ import { glass, withOpenings, doorstep, entrance } from '../core/facade';
 import type { Block, MissionDefinition } from '../core/mission';
 import { vec3 } from '../core/math';
 import { DRUCKEREI } from './annex/druckerei';
+import { MUENZ_DOWN, MUENZ_KELLER, MUENZ_OBEN, MUENZ_TREPPE, MUENZ_UP, TREPPEN_DOOR } from './annex/muenzEtagen';
 
 /**
  * Mission 9 „Münzamt Nord“ – Greybox: Zentralbank-Prägestätte in der Nachtschicht.
@@ -44,7 +45,8 @@ const blocks: Block[] = [
   // Außenwände
   ...withOpenings(wall(-20, -14, 20, -14), glass(-10, -3), entrance(-3, -1), glass(-1, 6)),
   doorstep(wall(-20, -14, 20, -14), -3, -1, -0.45),
-  wall(-13, 14, 20, 14),
+  wall(-13, 14, -8.8, 14), wall(-7.2, 14, 20, 14),
+  { id: 'treppenDoor', pos: vec3(-8, H / 2, 14), size: vec3(1.6, H, 0.15), kind: 'door', surface: 'security' },
   ...withOpenings(wall(-20, -14, -20, 6), glass(-4, 5)),
   wall(20, -14, 20, -9),
   wall(20, -7.5, 20, 14),
@@ -95,6 +97,7 @@ export const MUENZAMT_MISSION: MissionDefinition = withAnnex({
     { id: 'plates', label: 'Druckplatten aus dem Plattenlager mitnehmen', optional: true },
     { id: 'notes', label: 'Ungeschnittene Banknoten sichern', optional: true },
   ],
+  storeys: [MUENZ_DOWN, 0, MUENZ_UP],
   blocks,
   interactables: [
     {
@@ -120,15 +123,15 @@ export const MUENZAMT_MISSION: MissionDefinition = withAnnex({
     },
     {
       id: 'gold1', label: 'Goldbarren einpacken', pos: vec3(15, 1, 11), radius: 2, holdTime: 2,
-      effect: { loot: 110000, bagKind: 'gold', completes: 'gold' },
+      effect: { loot: 90000, bagKind: 'gold', completes: 'gold' },
     },
     {
       id: 'gold2', label: 'Goldbarren einpacken', pos: vec3(17, 1, 11), radius: 2, holdTime: 2,
-      effect: { loot: 110000, bagKind: 'gold', completes: 'gold' },
+      effect: { loot: 90000, bagKind: 'gold', completes: 'gold' },
     },
     {
       id: 'notes', label: 'Banknotenbögen einpacken', pos: vec3(18.5, 1, 0), radius: 2, holdTime: 2,
-      effect: { loot: 70000, bagKind: 'cash', completes: 'notes' },
+      effect: { loot: 60000, bagKind: 'cash', completes: 'notes' },
     },
     {
       id: 'plateDoor', label: 'Plattenlager öffnen (Schlüsselkarte)', pos: vec3(-5, 1.2, 5.6), radius: 2, holdTime: 1, requires: 'keycard',
@@ -136,7 +139,7 @@ export const MUENZAMT_MISSION: MissionDefinition = withAnnex({
     },
     {
       id: 'plates', label: 'Druckplatten einpacken', pos: vec3(4, 1.1, 12.8), radius: 2, holdTime: 2.5,
-      effect: { loot: 80000, bagKind: 'bonds', completes: 'plates' },
+      effect: { loot: 60000, bagKind: 'bonds', completes: 'plates' },
     },
   ],
   sensors: [{ id: 'pressen', label: 'Prägepressen', powered: true }],
@@ -178,4 +181,4 @@ export const MUENZAMT_MISSION: MissionDefinition = withAnnex({
   maxPagers: 2,
   police: { entries: [vec3(-2, 0, -12.8)], arrival: 25, ways: [{ from: vec3(-2, 0, -22.5), door: 'mainDoor' }] },
   extraction: { pos: vec3(-17.5, 0, 10), radius: 1.8, loudDelay: 40 },
-}, DRUCKEREI);
+}, DRUCKEREI, MUENZ_TREPPE, { interactables: [TREPPEN_DOOR] }, MUENZ_OBEN, MUENZ_KELLER);

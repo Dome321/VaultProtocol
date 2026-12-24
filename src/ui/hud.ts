@@ -1,3 +1,5 @@
+import { WEB } from '../edition';
+import { num, tr, usd } from '../i18n/lang';
 import { callLine } from '../audio/calls';
 import { koopShare } from '../core/economy';
 import { WEAPONS } from '../core/weapons';
@@ -5,6 +7,10 @@ import type { Gadget } from '../render/player';
 import { slotBar } from './slotBar';
 import type { GuideStep } from '../core/guide';
 import { lentShare, levelOf, levelReward, titleOf, xpAt, type LevelGain } from '../core/level';
+import { unlockNames, unlocksAt } from '../core/unlocks';
+import { StoryRadio } from '../core/story';
+import type { Achievement } from '../core/achievements';
+import { SPECIAL_LABEL, type Special, type SpecialKind, type SpecialResult } from '../core/specials';
 import { heistAudio } from '../audio/sound';
 import { briefingFacts, FEATURE_TEXT } from '../core/briefing';
 import { deserialize, hasItem, itemById, MAX_HEAT, type CampaignState, type ItemId, type Payout } from '../core/campaign';
@@ -20,6 +26,8 @@ import { getActiveCameraPose, getRenderStats, setFocusedTarget } from '../render
 import { getKoopPlayerName, KOOP_COLOR_HEX } from '../render/models/operative';
 import { getUserSettings, updateUserSettings } from './settings';
 import { CAMPAIGN_STORAGE_KEY, TITLE_ENTERED_KEY } from './session';
+import { inPlay, padPlaying, releasePointer } from '../input/pointer';
+import { onKeysChange, showKeys, shownKey } from '../input/keys';
 import { loader } from './loader';
 import { describeTarget } from './targetLabel';
 
@@ -106,7 +114,9 @@ export class Hud {
   private stageBannerTimer = 0;
   private stageBannerText = '';
   private hitmarkerTimer = 0;
-  private hitmarkerKind: 'hit' | 'shield' | 'kill' = 'hit';
+  /** Letzter eigener Treffer saß im Kopf. */
+  private headKill = false;
+  private hitmarkerKind: 'hit' | 'shield' | 'kill' | 'head' = 'hit';
   private briefingMapBuilt = false;
   private getawayInitialDelay = 30;
   private fpsFrames = 0;
@@ -180,7 +190,7 @@ export class Hud {
       <div class="panel prompt hidden" data-k="prompt"></div>
       <div class="panel lockpick-box hidden" data-k="lockpick"></div>
       <div class="panel tutorial-hint hidden" data-k="tutorialHint"></div>
-      <div class="lock-hint hidden" data-k="lockHint">Klicken für Maussteuerung · <kbd>Esc</kbd> = Pause</div>
+      <div class="lock-hint hidden" data-k="lockHint">Klicken für Maussteuerung · <kbd>${WEB ? 'P' : 'Esc'}</kbd> = Pause</div>
 
       <div class="bottom-left">
         <div class="panel koop-crew-box hidden" data-k="koopCrewBox"></div>
@@ -218,7 +228,7 @@ export class Hud {
                 <tr><td>Kameras stören (Störsender)</td><td><kbd>H</kbd></td></tr>
                 <tr><td>Komplizin Mara befehligen (ab M5)</td><td><kbd>V</kbd> halten</td></tr>
                 <tr><td>Tasche / Körper ablegen · Ton stumm</td><td><kbd>G</kbd> / <kbd>M</kbd></td></tr>
-                <tr><td>Pause / Maus frei</td><td><kbd>Esc</kbd></td></tr>
+                <tr><td>Pause / Maus frei</td><td><kbd>${WEB ? 'P' : 'Esc'}</kbd></td></tr>
               </table>
             </div>
             <div class="briefing-map-wrap">
@@ -237,6 +247,7 @@ export class Hud {
           <div class="quality-row">
             <span>Grafik-Qualität</span>
             <div class="quality-btns" data-k="qualityBtns">
+              <button type="button" class="q-btn" data-q="minimal">Sehr niedrig</button>
               <button type="button" class="q-btn" data-q="low">Niedrig</button>
               <button type="button" class="q-btn" data-q="medium">Mittel</button>
               <button type="button" class="q-btn" data-q="high">Hoch</button>
@@ -312,7 +323,7 @@ export class Hud {
     });
 
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Tab' && !(e.target instanceof HTMLInputElement) && document.pointerLockElement) {
+      if (e.code === 'Tab' && !(e.target instanceof HTMLInputElement) && inPlay()) {
         e.preventDefault();
         this.full = true;
       }
@@ -335,6 +346,8 @@ export class Hud {
       }
     });
     window.addEventListener('blur', () => (this.full = false));
+    // Andere Taste oder Controller: alle Hinweise neu beschriften
+    onKeysChange(() => (this.lastKey = {}));
     window.addEventListener('keyup', (e) => {
       if (e.code === 'Tab') this.full = false;
       if (e.code === 'KeyV' && this.wheelOpen) {
@@ -346,7 +359,7 @@ export class Hud {
     });
     window.addEventListener('mousemove', (e) => {
       if (!this.wheelOpen) return;
-      if (document.pointerLockElement) {
+      if (inPlay()) {
         this.wheelCursorX += e.movementX;
         this.wheelCursorY += e.movementY;
         const dist = Math.hypot(this.wheelCursorX, this.wheelCursorY);
@@ -400,6 +413,9 @@ export class Hud {
 
   /** Nächster Schritt laut Wegweiser (setzt main.ts); null = nur die Ziele zeigen. */
   guideStep: GuideStep | null = null;
+  /** Geschichte der Kampagne: Funksprüche im Einsatz und der Satz nach dem Erfolg. */
+  story: { radio: StoryRadio; outro: string } | null = null;
+  private radioTimer = 0;
   tip: { keys: string; text: string } | null = null;
 
   /** Zielmarke im Bild: Position in Bildschirmanteilen (0..1), am Rand festgehalten. */
@@ -433,7 +449,7 @@ export class Hud {
     const gameCanvas = document.getElementById('game');
     const startOpen = !this.el.start.classList.contains('hidden');
     const debriefOpen = !this.el.debrief.classList.contains('hidden');
-    const locked = document.pointerLockElement === gameCanvas;
+    const locked = document.pointerLockElement === gameCanvas || padPlaying();
     this.el.lockHint.classList.toggle('hidden', locked || startOpen || debriefOpen);
   }
 
@@ -461,7 +477,7 @@ export class Hud {
     if (f.events.length > 0) {
       heistAudio.processEvents(f.events, s);
       for (const e of f.events) {
-        if (e.type === 'bagSecured') this.popMoney(`+${e.value.toLocaleString('de-DE')} $`);
+        if (e.type === 'bagSecured') this.popMoney(`+${usd(e.value)}`);
         else if (e.type === 'contract') {
           if (e.state === 'offer') {
             // Neuer Auftrag: die Leiste selbst springt ins Auge
@@ -471,17 +487,20 @@ export class Hud {
             this.stageBannerTimer = 3;
             this.stageBannerText = e.state === 'done' ? 'Funkauftrag geschafft' : 'Funkauftrag verpasst';
           }
-          if (e.state === 'done') this.popMoney(`+${e.reward.toLocaleString('de-DE')} $`, true);
+          if (e.state === 'done') this.popMoney(`+${usd(e.reward)}`, true);
           heistAudio.ui(e.state === 'offer' ? 'move' : e.state === 'done' ? 'ok' : 'deny');
+        }
+        if (e.type === 'incident') {
+          this.stageBannerTimer = 4.5;
+          this.stageBannerText = e.text;
+          heistAudio.ui('move');
         }
         if (e.type === 'playerHit') this.damageFlash = 1;
         else if (e.type === 'policeCall') {
           const me = (s.operatives.find((o) => o.index === s.viewIndex) ?? s.operatives[0]).pos;
-          if (Math.hypot(e.pos.x - me.x, e.pos.z - me.z) < 34) {
+          if (this.radioTimer <= 0 && Math.hypot(e.pos.x - me.x, e.pos.z - me.z) < 34) {
             this.callTimer = 2.6;
-            this.el.callLine.textContent = '';
-            this.el.callLine.append(Object.assign(document.createElement('b'), { textContent: e.by.replace(/ \d+$/, '') }), ` ${callLine(e.call, e.by)}`);
-            this.el.callLine.classList.remove('hidden');
+            this.showLine(e.by.replace(/ \d+$/, ''), callLine(e.call, e.by));
           }
         } else if (e.type === 'policeStage') {
           this.stageBannerTimer = 3.5;
@@ -537,7 +556,7 @@ export class Hud {
           this.stageBannerText = 'Fälschung hängt, der Alarmkontakt merkt nichts';
         } else if (e.type === 'bagDamaged') {
           this.stageBannerTimer = 2.8;
-          this.stageBannerText = `Beute beschädigt, noch ${e.value.toLocaleString('de-DE')} $`;
+          this.stageBannerText = `Beute beschädigt, noch ${usd(e.value)}`;
         } else if (e.type === 'sensorsDisabled') {
           this.stageBannerTimer = 2.8;
           this.stageBannerText = 'Sensoren ausgeschaltet';
@@ -638,20 +657,22 @@ export class Hud {
           this.stageBannerText = `Warte auf die Crew: ${e.missing} fehlen noch`;
         } else if (e.type === 'unitDown' || e.type === 'guardKilled' || e.type === 'civilianKilled') {
           this.hitmarkerKind = 'kill';
-          this.hitmarkerTimer = 0.28;
+          this.hitmarkerTimer = 0.32;
           heistAudio.playHitmarker('kill');
         } else if (e.type === 'shot' && e.by === 'player' && e.hit) {
           if (e.hit === 'shield') {
             if (this.hitmarkerKind !== 'kill' || this.hitmarkerTimer <= 0) {
               this.hitmarkerKind = 'shield';
+              this.headKill = false;
               this.hitmarkerTimer = 0.22;
             }
           } else if (e.hit === 'guard' || e.hit === 'police' || e.hit === 'civilian') {
             if (this.hitmarkerKind !== 'kill' || this.hitmarkerTimer <= 0) {
-              this.hitmarkerKind = 'hit';
-              this.hitmarkerTimer = 0.16;
-              heistAudio.playHitmarker('hit');
-            }
+              this.hitmarkerKind = e.head ? 'head' : 'hit';
+              this.hitmarkerTimer = e.head ? 0.3 : 0.16;
+              heistAudio.playHitmarker(this.hitmarkerKind);
+            } else if (e.head) heistAudio.playHitmarker('head');
+            this.headKill = !!e.head;
           }
         }
       }
@@ -661,7 +682,7 @@ export class Hud {
     if (this.hitmarkerTimer > 0) {
       this.hitmarkerTimer = Math.max(0, this.hitmarkerTimer - dt);
       this.el.hitmarker.classList.remove('hidden');
-      this.el.hitmarker.className = `hitmarker hm-${this.hitmarkerKind}`;
+      this.el.hitmarker.className = `hitmarker hm-${this.hitmarkerKind}${this.headKill ? ' hm-crit' : ''}`;
     } else {
       this.el.hitmarker.classList.add('hidden');
     }
@@ -683,6 +704,13 @@ export class Hud {
     this.el.damage.style.opacity = dmgOpacity > 0.005 ? dmgOpacity.toFixed(3) : '0';
 
     // ── Eskalations-Banner (kurz eingeblendet bei neuer Polizeistufe) ───────
+    this.radioTimer -= dt;
+    const said = this.story?.radio.update(dt, { completed: s.completed, loud: s.status === 'loud', done: s.requiredDone(), elapsed: s.elapsed });
+    if (said) {
+      this.radioTimer = this.callTimer = StoryRadio.seconds(said.text);
+      this.showLine(said.by, said.text);
+      heistAudio.radio(said.text, said.by);
+    }
     if (this.callTimer > 0) {
       this.callTimer -= dt;
       if (this.callTimer <= 0) this.el.callLine.classList.add('hidden');
@@ -690,7 +718,7 @@ export class Hud {
     if (this.stageBannerTimer > 0) {
       this.stageBannerTimer = Math.max(0, this.stageBannerTimer - dt);
       this.el.stageBanner.classList.remove('hidden');
-      this.el.stageBanner.classList.toggle('bad', /polizei|alarm|entdeckt|am boden|gitter|geortet|suchtrupp/i.test(this.stageBannerText));
+      this.el.stageBanner.classList.toggle('bad', /polizei|police|alarm|entdeckt|spotted|reported|am boden|\bdown\b|gitter|shutters|geortet|located|suchtrupp|search team/i.test(this.stageBannerText));
       this.el.stageBanner.classList.toggle('leaving', this.stageBannerTimer < 0.35);
       this.set('stageBanner', esc(this.stageBannerText));
     } else {
@@ -727,7 +755,7 @@ export class Hud {
     const now = !this.full && step ? `<li class="now-step">${step.key ? `<kbd>${step.key}</kbd>` : ''}<span>${esc(step.text)}${step.key && step.how ? ` <small>${step.how}</small>` : ''}</span></li>` : null;
     this.set('objectives', `${this.full ? '<h3>Ziele</h3>' : ''}<ul>${now ?? objectives + extractNextLine}${tabHint}</ul>`);
     const job = s.contracts?.active;
-    this.set('contract', job ? `<b>Funkauftrag</b><span>${esc(job.label)}</span><em>${job.goal > 1 && job.kind !== 'leise' ? `${job.progress} von ${job.goal}, ` : ''}${Math.ceil(job.remaining)} s</em><strong>+${job.reward.toLocaleString('de-DE')} $</strong>` : '');
+    this.set('contract', job ? `<b>Funkauftrag</b><span>${esc(job.label)}</span><em>${job.goal > 1 && job.kind !== 'leise' ? `${job.progress} von ${job.goal}, ` : ''}${Math.ceil(job.remaining)} s</em><strong>+${usd(job.reward)}</strong>` : '');
     this.el.objectives.classList.toggle('slim', !this.full);
 
     // ── Status & Zeit ───────────────────────────────────────────────────────
@@ -907,8 +935,8 @@ export class Hud {
     }
     this.set(
       'lootBox',
-      `<div class="loot-row"><span>Gesicherte Beute</span><strong>${s.securedLoot.toLocaleString('de-DE')} $</strong></div>` +
-        `<div class="loot-sub">von ${maxLoot.toLocaleString('de-DE')} $ (${pct} %)</div>` +
+      `<div class="loot-row"><span>Gesicherte Beute</span><strong>${usd(s.securedLoot)}</strong></div>` +
+        `<div class="loot-sub">von ${usd(maxLoot)} (${pct} %)</div>` +
         `<div class="track"><div class="fill" style="width:${pct}%"></div></div>`,
     );
 
@@ -1165,7 +1193,7 @@ export class Hud {
       const expPct = Math.max(0, Math.min(100, Math.round(c.exposure * 100)));
       const expColor = expPct >= 75 ? '#e5341d' : '#ffd400';
       const bagHtml = c.bag
-        ? `<div class="crew-bag">Tasche: ${esc(LOOT_KINDS[c.bag.kind].label)} (${c.bag.value.toLocaleString('de-DE')} $)</div>`
+        ? `<div class="crew-bag">Tasche: ${esc(LOOT_KINDS[c.bag.kind].label)} (${usd(c.bag.value)})</div>`
         : '';
       const jammedCam = s.cameras.find((cam) => cam.jammedFor > 0);
       const jamHtml = jammedCam && s.crewJamUsed
@@ -1207,7 +1235,7 @@ export class Hud {
       this.el.carry.className = `panel carry-box ${s.carried.kind}`;
       this.set(
         'carry',
-        `<div class="carry-title">${esc(info.label.toUpperCase())} · ${s.carried.value.toLocaleString('de-DE')} $${fragileTag}</div>` +
+        `<div class="carry-title">${esc(info.label.toUpperCase())} · ${usd(s.carried.value)}${fragileTag}</div>` +
           `<div class="carry-meta">Tempo: ${speedPct} %${heavy ? ' · Kein Sprint' : ''}${s.carried.fragile ? ' · Abwerfen −25 %' : ''} · <kbd>G</kbd> ablegen</div>`,
       );
     } else if (s.carriedBody) {
@@ -1304,7 +1332,7 @@ export class Hud {
     // ── Probelauf-Hinweisbox unten Mitte (`session.currentHint`, A20) ───────
     if (this.tip || s.currentHint) {
       this.el.tutorialHint.classList.remove('hidden');
-      this.set('tutorialHint', this.tip ? `<span class="th-tag">${esc(this.tip.keys)}</span> ${esc(this.tip.text)}` : `<span class="th-tag">Hinweis</span> ${esc(s.currentHint!)}`);
+      this.set('tutorialHint', this.tip ? `<span class="th-tag">${esc(shownKey(this.tip.keys))}</span> ${esc(this.tip.text)}` : `<span class="th-tag">Hinweis</span> ${esc(s.currentHint!)}`);
     } else {
       this.el.tutorialHint.classList.add('hidden');
     }
@@ -1334,7 +1362,7 @@ export class Hud {
     if (!payout) {
       return `<div class="payout-box payout-pending">Abrechnung wird berechnet…</div>`;
     }
-    const fmtCash = (n: number) => `${n.toLocaleString('de-DE')} $`;
+    const fmtCash = (n: number) => `${usd(n)}`;
     const totalSign = payout.total > 0 ? '+' : payout.total < 0 ? '−' : '';
     const totalCls = payout.total > 0 ? 'stat-good' : payout.total < 0 ? 'stat-bad' : '';
     const heatDelta = payout.heatAfter - payout.heatBefore;
@@ -1380,25 +1408,47 @@ export class Hud {
     </div>`;
   }
 
+  /** Untertitel für Rufe und Funk. */
+  private showLine(by: string, text: string): void {
+    this.el.callLine.textContent = '';
+    this.el.callLine.append(Object.assign(document.createElement('b'), { textContent: `${tr(by)}:` }), ` ${text}`);
+    const subs = getUserSettings().subtitles;
+    this.el.callLine.classList.toggle('big', subs === 'big');
+    this.el.callLine.classList.toggle('hidden', subs === 'off');
+  }
+
+  private renderSpecial(kind: SpecialKind, pending: boolean): string {
+    const r = (window as unknown as { __vault?: { specialResult?: SpecialResult | null } }).__vault?.specialResult;
+    if (pending) return '';
+    if (!r?.points) return `<div class="payout-box payout-pending"><b>${SPECIAL_LABEL[kind]}</b><br>Diesmal gibt es keine Punkte. Du kannst es beliebig oft versuchen.</div>`;
+    return `<div class="payout-box payout-pending"><b>${SPECIAL_LABEL[kind]}: ${num(r.points)} Punkte</b><br>${r.place === 1 ? 'Dein bester Versuch' : r.place ? `Platz ${r.place} deiner Versuche` : 'Nicht unter deinen besten fünf'}${r.cash ? `<br>Belohnung: <b>${usd(r.cash)}</b>` : ''}</div>`;
+  }
+
   /** Vorschlag für den nächsten Einsatz im Abschlussbild (setzt main.ts). */
-  nextMission: { name: string; start: () => void } | null = null;
+  nextMission: () => { name: string; start?: () => void; hint?: string } | null = () => null;
 
   /** Stufenbalken im Abschlussbild: füllt sich, zählt Stufen hoch, nennt die nächste Prämie. */
   private showLevel(): void {
     const g = (window as unknown as { __vault?: { gain?: LevelGain | null } }).__vault?.gain;
     const slot = this.el.debrief.querySelector<HTMLElement>('[data-k="debriefLevel"]');
     if (!g || !slot) return;
+    // Erst jetzt ist der Einsatz verbucht
+    const special = (window as unknown as { __vault?: { special?: Special | null } }).__vault?.special;
+    const pay = this.el.debrief.querySelector<HTMLElement>('[data-k="debriefPayout"]');
+    if (special && pay) pay.innerHTML = this.renderSpecial(special.kind, false);
     const total = g.after - g.before;
+    const feats = (window as unknown as { __vault?: { achievements?: Achievement[] } }).__vault?.achievements ?? [];
+    const fresh = Array.from({ length: g.level - g.levelBefore }, (_, i) => unlocksAt(g.levelBefore + 1 + i)).flat();
     const frame = (xp: number) => {
       const l = levelOf(xp);
       const [a, b] = [xpAt(l), xpAt(l + 1)];
       slot.querySelector('.lv-name')!.textContent = `Stufe ${l}, ${titleOf(l)}`;
       slot.querySelector<HTMLElement>('.lv-fill')!.style.width = `${Math.min(100, ((xp - a) / (b - a)) * 100)}%`;
-      slot.querySelector('.lv-next')!.textContent = `Noch ${Math.max(0, Math.ceil(b - xp))} Punkte bis Stufe ${l + 1}: ${levelReward(l + 1).toLocaleString('de-DE')} $`;
+      slot.querySelector('.lv-next')!.textContent = `Noch ${Math.max(0, Math.ceil(b - xp))} Punkte bis Stufe ${l + 1}: ${[`${usd(levelReward(l + 1))}`, unlockNames(unlocksAt(l + 1))].filter(Boolean).join(', ')}`;
       slot.firstElementChild!.classList.toggle('up', l > g.levelBefore);
     };
     slot.innerHTML = `<div class="lv-box"><div class="lv-top"><b class="lv-name"></b><span>+${total} Punkte</span></div><div class="lv-track"><div class="lv-fill"></div></div>
-      <div class="lv-next"></div><p>${g.lines.map((l) => `${esc(l.label)} <b>+${l.xp}</b>`).join('&emsp;')}</p>${g.reward ? `<p class="lv-reward">Stufe ${g.level} erreicht: +${g.reward.toLocaleString('de-DE')} $</p>` : ''}</div>`;
+      <div class="lv-next"></div>${feats.length ? `<p class="lv-feat">${feats.length === 1 ? `<b>Erfolg: ${esc(feats[0].name)}</b>${esc(feats[0].desc)}` : `Erfolge ${feats.map((a) => `<b>${esc(a.name)}</b>`).join('')}`}</p>` : ''}<p>${g.lines.map((l) => `${esc(l.label)} <b>+${l.xp}</b>`).join('&emsp;')}</p>${g.reward ? `<p class="lv-reward">Stufe ${g.level} erreicht: +${usd(g.reward)}${fresh.length ? `<br><small>Neu im Angebot: ${esc(unlockNames(fresh, 5))}</small>` : ''}</p>` : ''}</div>`;
     const t0 = performance.now();
     let shown = g.levelBefore;
     const tick = (t: number) => {
@@ -1422,6 +1472,7 @@ export class Hud {
 
     const failTitle = { targetEscaped: 'ZIEL Entkommen', timeUp: 'ZEIT ABGELAUFEN', alarm: 'AUFGEFLOGEN', arrested: 'FESTGENOMMEN' }[d.failReason ?? 'arrested'];
     const failBadge = 'EINSATZ GESCHEITERT';
+    const special = (window as unknown as { __vault?: { special?: Special | null } }).__vault?.special;
     const lent = Boolean((window as unknown as { __vault?: { lent?: boolean } }).__vault?.lent);
     const routeLabel =
       d.escapeRoute && d.escapeRoute !== 'main'
@@ -1433,16 +1484,17 @@ export class Hud {
           <div class="finale-tag">KAMPAGNE ABGESCHLOSSEN · ABSPANN · MEISTERDIEB</div>
           <p>Du hast alle 10 Missionen bis zur Bundesreserve gemeistert!${
             campaign?.stats
-              ? ` Einsätze: <strong>${campaign.stats.heists}</strong> · Gesamtbeute: <strong>${campaign.stats.totalLoot.toLocaleString('de-DE')} $</strong> · Ghost-Läufe: <strong>${campaign.stats.ghosts}</strong> · Maras Beute: <strong>${campaign.stats.crewLoot.toLocaleString('de-DE')} $</strong>.`
+              ? ` Einsätze: <strong>${campaign.stats.heists}</strong> · Gesamtbeute: <strong>${usd(campaign.stats.totalLoot)}</strong> · Ghost-Läufe: <strong>${campaign.stats.ghosts}</strong> · Maras Beute: <strong>${usd(campaign.stats.crewLoot)}</strong>.`
               : ''
           }</p>
         </div>`
       : '';
 
+    const upNext = this.nextMission();
     const diffCfg = DIFFICULTIES[d.difficulty ?? 'normal'];
     const diffText =
       diffCfg.loot > 1
-        ? `${diffCfg.label} (Beute ×${diffCfg.loot.toLocaleString('de-DE')})`
+        ? `${diffCfg.label} (Beute ×${num(diffCfg.loot)})`
         : diffCfg.label;
 
     this.el.debrief.innerHTML = `<div class="card debrief-card ${d.failed ? 'failed' : ''} ${isFinaleWin ? 'finale-win' : ''}">
@@ -1450,10 +1502,13 @@ export class Hud {
       <div class="rank rank-${d.rank}">${d.rank}</div>
       <h1>${d.failed ? failTitle : isFinaleWin ? 'BUNDESRESERVE GEKNACKT' : 'DEBRIEFING'}</h1><h2>${esc(s.mission.name)} · ${esc(diffText)}</h2>
       ${finaleBanner}
+      ${this.story && !d.failed ? `<p class="story-outro">${esc(this.story.outro)}</p>` : ''}
+      ${upNext?.hint && !d.failed ? `<p class="story-outro"><b>Als Nächstes: ${esc(upNext.name)}.</b> ${esc(upNext.hint)}</p>` : ''}
       <div class="debrief-grid">
+      <div>
       <table>
         <tr><td>Einsatzzeit</td><td>${fmtTime(d.timeSeconds)}</td></tr>
-        <tr><td>Gesicherte Beute</td><td>${d.loot.toLocaleString('de-DE')} $ von ${d.maxLoot.toLocaleString('de-DE')} $</td></tr>
+        <tr><td>Gesicherte Beute</td><td>${usd(d.loot)} von ${usd(d.maxLoot)}</td></tr>
         ${!d.failed && d.escapeRoute ? `<tr><td>Fluchtweg</td><td>${esc(routeLabel)}</td></tr>` : ''}
         <tr><td>Entdeckungen</td><td>${d.timesSpotted}×</td></tr>
         <tr><td>Überwältigungen / Pager</td><td>${d.takedowns} / ${d.pagersUsed} von ${s.maxPagers}</td></tr>
@@ -1475,27 +1530,30 @@ export class Hud {
           d.crewLeftBehind
             ? `<tr><td>Komplizin Mara</td><td class="stat-bad">Zurückgelassen (+1 Fahndungsdruck · fehlt im nächsten Einsatz)</td></tr>`
             : (d.crewLoot ?? 0) > 0 || (d.crewJams ?? 0) > 0 || s.crew
-              ? `<tr><td>Komplizin Mara</td><td>${(d.crewLoot ?? 0).toLocaleString('de-DE')} $ gesichert · ${d.crewJams ?? 0} Kamera gestört</td></tr>`
+              ? `<tr><td>Komplizin Mara</td><td>${usd((d.crewLoot ?? 0))} gesichert · ${d.crewJams ?? 0} Kamera gestört</td></tr>`
               : ''
         }
       </table>
+      <div data-k="debriefLevel"></div>
+      </div>
       <div data-k="debriefPayout">${
-        lent
-          ? `<div class="payout-box payout-pending">Mit geliehener Ausrüstung bleibt dir ein Anteil von <b>${lentShare(d.loot).toLocaleString('de-DE')} $</b>. Rekorde zählen nicht.</div>`
+        special
+          ? this.renderSpecial(special.kind, true)
+          : lent
+          ? `<div class="payout-box payout-pending">Mit geliehener Ausrüstung bleibt dir ein Anteil von <b>${usd(lentShare(d.loot))}</b>. Rekorde zählen nicht.</div>`
           : s.mission.tutorial
           ? '<div class="payout-box payout-pending">Übungsmission abgeschlossen – kein Einfluss auf Kontostand oder Fahndungsdruck.</div>'
           : this.renderPayoutSection(payout, campaign, s.operatives.length)
       }</div>
       </div>
-      <div data-k="debriefLevel"></div>
       <div class="actions">
-        ${this.nextMission && !d.failed ? `<button type="button" class="btn primary" data-debrief="next">Weiter: ${esc(this.nextMission.name)}</button>` : ''}
+        ${upNext?.start && !d.failed ? `<button type="button" class="btn primary" data-debrief="next">Weiter: ${esc(upNext.name)}</button>` : ''}
         ${
           isFinaleWin
             ? `<button type="button" class="btn primary" data-debrief="title">Zum Startbildschirm</button>
                <button type="button" class="btn secondary" data-debrief="hideout">Ins Hauptquartier</button>`
             : (d.failed && s.operatives.length === 1 ? '<button type="button" class="btn primary" data-debrief="restart">Nochmal versuchen</button>' : '') +
-              `<button type="button" class="btn ${this.nextMission || d.failed ? 'secondary' : 'primary'}" data-debrief="hideout">Ins Hauptquartier</button>` +
+              `<button type="button" class="btn ${upNext?.start || d.failed ? 'secondary' : 'primary'}" data-debrief="hideout">Ins Hauptquartier</button>` +
               (d.failed && s.operatives.length === 1 ? '' : '<button type="button" class="btn secondary" data-debrief="restart">Mission neu starten</button>')
         }
       </div>
@@ -1503,7 +1561,7 @@ export class Hud {
 
     this.el.debrief.classList.remove('hidden');
     this.syncLockHint();
-    this.el.debrief.querySelector('[data-debrief="next"]')?.addEventListener('click', () => this.nextMission?.start());
+    this.el.debrief.querySelector('[data-debrief="next"]')?.addEventListener('click', () => upNext?.start?.());
     requestAnimationFrame(() => requestAnimationFrame(() => this.showLevel()));
 
     const syncPayout = () => {
@@ -1554,7 +1612,7 @@ export class Hud {
     });
 
     try {
-      void document.exitPointerLock();
+      releasePointer();
     } catch {
       // ignoriert im Testmodus ohne Pointer-Lock
     }
@@ -1830,7 +1888,7 @@ export class Hud {
       statPills.push(`<span class="bf-stat">Sensoren/Drohnen: <strong>${f.sensors + f.sweepers}</strong></span>`);
     }
     statPills.push(
-      `<span class="bf-stat">Max. Beute: <strong>${f.maxLoot.toLocaleString('de-DE')} $</strong></span>`,
+      `<span class="bf-stat">Max. Beute: <strong>${usd(f.maxLoot)}</strong></span>`,
       `<span class="bf-stat">Ziele: <strong>${f.objectives}</strong>${f.optionalObjectives > 0 ? ` <small>(+${f.optionalObjectives} opt.)</small>` : ''}</span>`,
       `<span class="bf-stat">Polizei: <strong>${f.policeArrival !== null ? `${f.policeArrival} s` : 'Standard'}</strong></span>`,
     );
@@ -1883,6 +1941,6 @@ export class Hud {
   private set(key: string, html: string): void {
     if (this.lastKey[key] === html) return;
     this.lastKey[key] = html;
-    this.el[key].innerHTML = html;
+    this.el[key].innerHTML = showKeys(html);
   }
 }

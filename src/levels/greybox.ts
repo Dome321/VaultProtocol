@@ -59,6 +59,9 @@ const blocks: Block[] = [
   { pos: vec3(-7, H / 2, -6), size: vec3(0.8, H, 0.8), kind: 'prop' }, // Säule
   { pos: vec3(-1, H / 2, -6), size: vec3(0.8, H, 0.8), kind: 'prop' }, // Säule
   { pos: vec3(-12, 0.5, -5), size: vec3(1.5, 1, 3), kind: 'prop' }, // Wartebank
+  { pos: vec3(-9, 0.5, -1.2), size: vec3(3.4, 1, 0.12), kind: 'prop', model: 'absperrband', face: 's', opaque: false },
+  { pos: vec3(-8.6, 0.8, -11.5), size: vec3(0.6, 1.6, 0.6), kind: 'prop', model: 'auszugdrucker', face: 'n' },
+  { pos: vec3(-5.4, 0.8, -11.6), size: vec3(0.8, 1.6, 0.4), kind: 'prop', model: 'prospekte', face: 'n' },
   // Büro
   { pos: vec3(10.5, 0.4, -6), size: vec3(2.2, 0.8, 1.1), kind: 'prop' }, // Schreibtisch
   { pos: vec3(14, 1, -11), size: vec3(1.2, 2, 1.2), kind: 'prop' }, // Aktenschrank
@@ -167,7 +170,7 @@ export const GREYBOX_MISSION: MissionDefinition = {
       pos: vec3(-11, 0, -2),
       waypoints: [vec3(-11, 0, -2), vec3(3, 0, -2), vec3(3, 0, -9), vec3(-4, 0, -9)],
       altRoutes: [
-        [vec3(3, 0, -9), vec3(3, 0, -2), vec3(-11, 0, -2), vec3(-7, 0, -9)], // gegenläufig, schräg zur Wartebank (Blick nicht in den Hof)
+        [vec3(3, 0, -9), vec3(3, 0, -2), vec3(-11, 0, -2), vec3(-4, 0, -2), vec3(-4, 0, -9)], // gegenläufig, schräg zur Wartebank (Blick nicht in den Hof)
         [vec3(-4, 0, -3), vec3(-6, 0, -9), vec3(-4, 0, -10), vec3(2, 0, -4)], // Diagonale durch die Halle
       ],
     },

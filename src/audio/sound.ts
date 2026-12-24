@@ -1,13 +1,14 @@
+import { WEB } from '../edition';
 import type { HeistEvent, HeistSession } from '../core/heist';
 import type { Vec3 } from '../core/math';
 import type { Block } from '../core/mission';
 import type { Stance } from '../core/perception';
 import { channelVolume } from '../core/settings';
-import { callLine, speak, warmVoices } from './calls';
+import { callLine, speak, speakRadio, warmVoices } from './calls';
 import { getUserSettings, onUserSettingsChange } from '../ui/settings';
 import { loadShots, shotSample, SHOT_VOICE } from './shotSamples';
 import type { GunId, KnifeId } from '../core/weaponCatalog';
-import { alarmLoop, LOOP_RATE, loadingLoop, loudLoop, menuLoop, renderShot, sirenLoop, stealthLoop } from './loops';
+import { alarmLoop, LOOP_RATE, loadingLoop, loudLoop, menuLoop, renderShot, renderStun, sirenLoop, stealthLoop } from './loops';
 
 export type KnownWeaponSoundId = GunId;
 export type KnifeSoundId = KnifeId;
@@ -363,6 +364,9 @@ export class HeistAudio {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private muted = false;
+  /** Von außen stumm geschaltet (CrazyGames: Toneinstellung der Seite oder laufende Werbung). */
+  private hushed = false;
+  private master: GainNode | null = null;
   private effectsVolume = channelVolume(getUserSettings(), 'effects');
   private musicVolume = channelVolume(getUserSettings(), 'music');
 
@@ -409,9 +413,28 @@ export class HeistAudio {
 
   toggleMute(): boolean {
     this.muted = !this.muted;
-    if (this.muted) for (const n of [...this.loops.keys()]) this.loop(n, 0, 0.1);
+    this.applySilence();
     this.syncWanted();
     return this.muted;
+  }
+
+  /** Ton von außen aus- und einschalten, die eigene Einstellung (M) bleibt davon unberührt. */
+  hush(on: boolean): void {
+    if (on === this.hushed) return;
+    this.hushed = on;
+    if (on && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+    this.applySilence();
+    this.syncWanted();
+  }
+
+  /** Schleifen und Nachhall verstummen sofort, nicht erst nach dem Ausklingen. */
+  private applySilence(): void {
+    if (this.silent) for (const n of [...this.loops.keys()]) this.loop(n, 0, 0.1);
+    if (this.ctx) this.master?.gain.setTargetAtTime(this.silent ? 0 : 1, this.ctx.currentTime, 0.02);
+  }
+
+  private get silent(): boolean {
+    return this.muted || this.hushed;
   }
 
   /** Ruhige Musik im Hauptmenü. */
@@ -444,7 +467,7 @@ export class HeistAudio {
   private loop(name: LoopName, level: number, fade = 0.6): void {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
-    const volume = this.muted ? 0 : MUSIC.includes(name) ? this.musicVolume : this.effectsVolume;
+    const volume = this.silent ? 0 : MUSIC.includes(name) ? this.musicVolume : this.effectsVolume;
     const goal = level * volume;
     let l = this.loops.get(name);
     if (!l) {
@@ -466,7 +489,7 @@ export class HeistAudio {
         if (room) gain.connect(wet).connect(room);
       } else src.connect(gain);
       // Musik und Alarm am Begrenzer vorbei, sonst drücken sie jeden Schuss flach
-      gain.connect(ctx.destination);
+      gain.connect(this.master ?? ctx.destination);
       src.start();
       l = { gain, src, level: 0 };
       this.loops.set(name, l);
@@ -513,13 +536,14 @@ export class HeistAudio {
   private shotBuffer(weaponId: string | undefined, suppressed: boolean, take: number): AudioBuffer {
     const id = weaponId && weaponId in WEAPON_SOUND ? weaponId : 'k9';
     const rate = this.ctx!.sampleRate;
+    if (WEB) return this.buffer(`stun:${id}`, rate, () => renderStun(resolveWeaponSoundSpec(id).pressGain, rate));
     return this.buffer(`shot:${id}:${suppressed}:${take}`, rate, () => renderShot(resolveWeaponSoundSpec(id), suppressed, rate));
   }
 
   /** Klänge der Oberfläche: kurze mechanische Rastungen, passend zum Tresor. */
   ui(kind: UiSound): void {
     const ctx = this.ctx;
-    if (this.muted || !ctx || ctx.state !== 'running') return;
+    if (this.silent || !ctx || ctx.state !== 'running') return;
     if (kind === 'move' && ctx.currentTime - this.lastUi < 0.035) return;
     this.lastUi = ctx.currentTime;
     switch (kind) {
@@ -569,7 +593,10 @@ export class HeistAudio {
         this.out.ratio.value = 6;
         this.out.attack.value = 0.004;
         this.out.release.value = 0.16;
-        this.out.connect(this.ctx.destination);
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.silent ? 0 : 1;
+        this.out.connect(this.master);
+        this.master.connect(this.ctx.destination);
         this.ctx.onstatechange = () => this.syncWanted();
         // Pausiert das Spiel, kommen keine Takte mehr: Alarm, Sirene und Musik blenden dann aus
         window.setInterval(() => {
@@ -588,7 +615,7 @@ export class HeistAudio {
   }
 
   processEvents(events: readonly HeistEvent[], session: SoundWorld): void {
-    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    if (this.silent || !this.ctx || this.ctx.state !== 'running') return;
     const shotPlayed = new Set<string>();
     const shieldPlayed = new Set<string>();
     const listenerPos =
@@ -931,7 +958,7 @@ export class HeistAudio {
   }
 
   tick(dt: number, session: HeistSession): void {
-    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    if (this.silent || !this.ctx || this.ctx.state !== 'running') return;
 
     if (session.pager && !session.pager.answered && session.status !== 'escaped' && session.status !== 'failed') {
       this.pagerBeepTimer -= dt;
@@ -1017,7 +1044,7 @@ export class HeistAudio {
   }
 
   updateMovement(moveDist: number, stance: Stance, carryingBody = false): void {
-    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    if (this.silent || !this.ctx || this.ctx.state !== 'running') return;
     if (moveDist < 0.001) return;
 
     const stride = carryingBody ? 1.06 : stance === 'sprint' ? 1.15 : stance === 'crouch' ? 0.72 : 0.92;
@@ -1329,6 +1356,8 @@ export class HeistAudio {
     const distAtt = computeDistanceAttenuation(opts.dist, opts.isLocal);
     if (distAtt * this.effectsVolume <= 0.001) return;
 
+    if (WEB) return this.playStun(weaponId, opts, distAtt);
+
     if (weaponId === 'falke' && opts.mutation === 'explosive') {
       // Nova-Laser: scharfer Energie-Impuls mit Entfernungsdämpfung
       const scale = distAtt * (opts.isLocal ? 1 : 0.85);
@@ -1427,6 +1456,42 @@ export class HeistAudio {
     }
   }
 
+  /** Betäubungswaffe: Stromstoß mit kurzem Knistern. Große Waffen klingen tiefer und länger. */
+  private playStun(weaponId: string | undefined, opts: { isLocal: boolean; suppressed: boolean; mutation?: string; dist: number; indoor: boolean; pan?: number }, distAtt: number): void {
+    const ctx = this.ctx!;
+    const id = weaponId && weaponId in WEAPON_SOUND ? weaponId : 'k9';
+    const quiet = opts.suppressed || opts.mutation === 'silent';
+    const rate = ctx.sampleRate;
+    const src = ctx.createBufferSource();
+    src.buffer = this.buffer(`stun:${id}`, rate, () => renderStun(resolveWeaponSoundSpec(id).pressGain, rate));
+    src.playbackRate.value = 0.95 + Math.random() * 0.1;
+    const gain = ctx.createGain();
+    const peak = (quiet ? 0.12 : 0.34) * distAtt * this.effectsVolume;
+    gain.gain.value = peak;
+    let node: AudioNode = src;
+    if (quiet || (!opts.isLocal && opts.dist >= DISTANT_LOWPASS_DISTANCE)) {
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = quiet ? 2200 : DISTANT_LOWPASS_HZ;
+      node = node.connect(lp);
+    }
+    node = node.connect(gain);
+    if (opts.pan) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = opts.pan;
+      node = node.connect(p);
+    }
+    node.connect(this.out ?? ctx.destination);
+    const room = opts.indoor ? this.indoorConvolver : this.outdoorConvolver;
+    if (room) {
+      const wet = ctx.createGain();
+      wet.gain.value = 0.25;
+      gain.connect(wet).connect(room);
+    }
+    src.start();
+    this.voicePool.add({ gain: peak, endTime: ctx.currentTime + src.buffer.duration, stop: () => { src.stop(); gain.disconnect(); } }, ctx.currentTime);
+  }
+
   private playCasingBounces(
     firstAt: number,
     bounces: number,
@@ -1501,6 +1566,8 @@ export class HeistAudio {
       // Metallischer Kling-Aufprall
       this.scheduleFilteredNoise(0.045, 0.001, 0.05, 0.16 * att, 3100, 'bandpass', 6.0, { lowpassHz: lp });
       this.playTone(2350, 1320, 0.11, 0.12 * att, 'triangle', 0.045);
+    } else if (hit && WEB) {
+      this.playChainArc();
     } else if (hit) {
       // Dumpfer Körper-Treffer
       this.scheduleFilteredNoise(0.045, 0.003, 0.075, 0.18 * att, 420, 'lowpass', 1.2);
@@ -1509,7 +1576,13 @@ export class HeistAudio {
   }
 
   /** Dezenter akustischer Hitmarker-Tick bei eigenem Treffer oder Kill. */
-  playHitmarker(kind: 'hit' | 'kill'): void {
+  playHitmarker(kind: 'hit' | 'kill' | 'head'): void {
+    if (kind === 'head') {
+      // Kopftreffer: heller Doppelklang, sofort vom normalen Treffer zu unterscheiden
+      this.playTone(2100, 2050, 0.09, 0.09, 'triangle', 0);
+      this.playTone(3150, 3080, 0.13, 0.05, 'sine', 0.012);
+      return;
+    }
     if (kind === 'kill') {
       this.playTone(1180, 1520, 0.055, 0.09, 'triangle', 0);
       this.playTone(1520, 1880, 0.06, 0.08, 'triangle', 0.045);
@@ -1638,6 +1711,15 @@ export class HeistAudio {
     this.playTone(2200, 1100, 0.1, 0.09, 'sine', 0.09);
   }
 
+  /** Kugel trifft Panzerglas: harter Knack mit kurzem Klirren. */
+  playGlassHit(dist: number): void {
+    const att = computeDistanceAttenuation(dist, false);
+    if (att * this.effectsVolume <= 0.001) return;
+    this.scheduleFilteredNoise(0, 0.001, 0.05, 0.2 * att, 5200, 'highpass', 0.8);
+    this.playTone(2900, 1500, 0.07, 0.09 * att, 'triangle', 0.012);
+    this.playTone(4100, 2600, 0.11, 0.05 * att, 'sine', 0.03);
+  }
+
   private playGlassCut(): void {
     this.playNoise(0.28, 0.07, 4600, 'bandpass', 0);
     this.playTone(1950, 2250, 0.12, 0.06, 'sine', 0.04);
@@ -1724,10 +1806,18 @@ export class HeistAudio {
     if (Math.random() < 0.3) this.playTone(1500 + Math.random() * 300, 1750, 0.09, 0.018 * g, 'sine', 0.08);
   }
 
+  /** Funkspruch: Knacken der Sprechtaste, dann die Stimme; ohne deutsche Stimme bleibt es beim Knacken. */
+  radio(text: string, by: string): void {
+    if (!this.ctx || this.silent) return;
+    this.playNoise(0.05, 0.05, 1900, 'bandpass', 0);
+    this.playNoise(0.03, 0.035, 2600, 'bandpass', 0.09);
+    speakRadio(text, by, this.effectsVolume * 0.9);
+  }
+
   /** Zuruf: gesprochen, wenn der Rechner eine deutsche Stimme hat, sonst ein gebellter Ruf im gleichen Rhythmus. */
   private playCall(text: string, by: string, dist: number): void {
     const near = Math.max(0, 1 - dist / 34);
-    if (near <= 0 || !this.ctx) return;
+    if (near <= 0 || !this.ctx || this.silent) return;
     this.playNoise(0.03, 0.03 * near, 2400, 'bandpass', 0);
     if (speak(text, this.effectsVolume * (0.35 + 0.65 * near), by)) return;
     const base = 118 + (by.length % 4) * 14;
@@ -1802,7 +1892,7 @@ export class HeistAudio {
 
   /** Handgriffe an der Waffe: Anlegen, Absetzen, Betrachten. Schwere Waffen klingen tiefer. */
   weaponFoley(kind: 'aimIn' | 'aimOut' | 'inspect', weaponId: string): void {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.silent) return;
     const hz = isKnifeSoundId(weaponId) ? 3600 : resolveWeaponSoundSpec(weaponId).mechHz;
     if (kind === 'inspect') {
       this.scheduleFilteredNoise(0, 0.02, 0.11, 0.05, 900, 'bandpass', 1.2, { sweepEndHz: 1500 });

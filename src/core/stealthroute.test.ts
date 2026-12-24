@@ -468,7 +468,7 @@ describe('Schleich-Route: Mission 9 „Münzamt Nord“ ist lautlos schaffbar (C
   const p = (x: number, z: number) => vec3(x, 0, z);
   it('Kittel, Schlüsselkarte, Plattenlager auf, Thermit im Pressenlärm, Gold durchs Lager, während die Aufsicht im Süden ist', () => {
     let s: HeistSession | undefined;
-    s = new HeistSession(without(MA, 'druck'), liveLineOfSight(MA.blocks, () => s), undefined, { seed: 1, loadout: MA.loadout, zipties: 4 });
+    s = new HeistSession(without(without(MA, 'druck'), 'akte'), liveLineOfSight(MA.blocks, () => s), undefined, { seed: 1, loadout: MA.loadout, zipties: 4 });
     const W = 'stand' as const;
     const steps: BotStep[] = [
       { kind: 'move', to: p(-18, -11.5), stance: W },
@@ -497,7 +497,7 @@ describe('Schleich-Route: Mission 9 „Münzamt Nord“ ist lautlos schaffbar (C
     const d = s.debrief();
     expect(d.ghost, log).toBe(true);
     expect(d.takedowns).toBe(0);
-    expect(d.loot).toBe(110000);
+    expect(d.loot).toBe(90000);
   });
 });
 

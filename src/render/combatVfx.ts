@@ -1,3 +1,4 @@
+import { WEB } from '../edition';
 import * as THREE from 'three';
 import type { Vec3 } from '../core/math';
 import type { MissionDefinition } from '../core/mission';
@@ -18,6 +19,8 @@ import { configureTexture } from './materials';
 export type ImpactSurface = 'plaster' | 'concrete' | 'wood' | 'metal' | 'glass';
 export type MuzzleShape = 'pistol' | 'rifle' | 'shotgun';
 
+/** Farbe der Betäubungsladungen (Web-Fassung). */
+export const STUN_COLOR = 0x8fe6ff;
 export const MAX_CASINGS = 40;
 export const MAX_DECALS = 1200;
 export const MAX_SMOKE = 72;
@@ -27,7 +30,7 @@ export const MAX_TRACERS = 16;
 export const MAX_FLASHES = 6;
 export const MAX_EXPLOSIONS = 6;
 export const MAX_ARCS = 10;
-export const MAX_LASERS = 6;
+export const MAX_LASERS = WEB ? 16 : 6;
 
 export const MUZZLE_FLASH_DURATION = 0.05; // 50 ms
 /** So lange klingt der Lichtschein im Raum nach (s). */
@@ -66,9 +69,9 @@ function getMuzzleFlashTexture(shape: MuzzleShape): THREE.CanvasTexture | null {
 
   const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 60);
   g.addColorStop(0.0, 'rgba(255, 254, 236, 1.0)');
-  g.addColorStop(0.32, 'rgba(255, 214, 112, 0.92)');
-  g.addColorStop(0.68, 'rgba(255, 126, 28, 0.42)');
-  g.addColorStop(1.0, 'rgba(255, 70, 0, 0.0)');
+  g.addColorStop(0.32, WEB ? 'rgba(125, 228, 255, 0.92)' : 'rgba(255, 214, 112, 0.92)');
+  g.addColorStop(0.68, WEB ? 'rgba(40, 150, 255, 0.42)' : 'rgba(255, 126, 28, 0.42)');
+  g.addColorStop(1.0, WEB ? 'rgba(0, 90, 255, 0.0)' : 'rgba(255, 70, 0, 0.0)');
   ctx.fillStyle = g;
   ctx.beginPath();
 
@@ -255,7 +258,7 @@ export function createMuzzleStarGroup(scale = 1, shape: MuzzleShape = 'pistol'):
   const tex = getMuzzleFlashTexture(shape);
   const mat = new THREE.MeshBasicMaterial({
     map: tex ?? undefined,
-    color: 0xffdf7a,
+    color: WEB ? STUN_COLOR : 0xffdf7a,
     transparent: true,
     opacity: 0.95,
     depthWrite: false,
@@ -810,7 +813,7 @@ export class CombatVfxPool {
       const tex = getMuzzleFlashTexture(shape);
       const mat = new THREE.MeshBasicMaterial({
         map: tex ?? undefined,
-        color: 0xffdf7a,
+        color: WEB ? STUN_COLOR : 0xffdf7a,
         transparent: true,
         opacity: 0.94,
         depthWrite: false,
@@ -833,7 +836,7 @@ export class CombatVfxPool {
       this.flashes.push({ shape: 'pistol', x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, scale: 1, life: 0 });
     }
 
-    const singleLight = new THREE.PointLight(0xffcf66, 0, 13, 1.35);
+    const singleLight = new THREE.PointLight(WEB ? 0x58d0ff : 0xffcf66, 0, 13, 1.35);
     this.group.add(singleLight);
     this.muzzleLights = [singleLight];
 
@@ -841,7 +844,7 @@ export class CombatVfxPool {
     const expRingGeo = new THREE.RingGeometry(0.55, 1.0, 10);
     expRingGeo.rotateX(-Math.PI / 2);
     const expRingMat = new THREE.MeshBasicMaterial({
-      color: 0xff8a1f, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+      color: WEB ? 0x2f9dff : 0xff8a1f, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     this.expRingInst = new THREE.InstancedMesh(expRingGeo, expRingMat, MAX_EXPLOSIONS);
     this.expRingInst.count = 0;
@@ -850,7 +853,7 @@ export class CombatVfxPool {
 
     const expCoreGeo = new THREE.BoxGeometry(0.65, 0.65, 0.65);
     const expCoreMat = new THREE.MeshBasicMaterial({
-      color: 0xffd400, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending,
+      color: WEB ? STUN_COLOR : 0xffd400, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     this.expCoreInst = new THREE.InstancedMesh(expCoreGeo, expCoreMat, MAX_EXPLOSIONS);
     this.expCoreInst.count = 0;
@@ -859,7 +862,7 @@ export class CombatVfxPool {
     this.group.add(this.expRingInst, this.expCoreInst);
 
     for (let i = 0; i < MAX_EXPLOSIONS; i++) {
-      const light = new THREE.PointLight(0xff7b24, 0, 9, 1.6);
+      const light = new THREE.PointLight(WEB ? 0x4fb8ff : 0xff7b24, 0, 9, 1.6);
       this.group.add(light);
       this.explosions.push({ x: 0, y: 0, z: 0, light, life: 0, maxLife: 0.32, targetRadius: 2.5 });
     }
@@ -879,7 +882,7 @@ export class CombatVfxPool {
 
     const laserGeo = new THREE.BoxGeometry(0.032, 0.032, 1);
     const laserMat = new THREE.MeshBasicMaterial({
-      color: 0xff3b9a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending,
+      color: WEB ? STUN_COLOR : 0xff3b9a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     this.laserInst = new THREE.InstancedMesh(laserGeo, laserMat, MAX_LASERS);
     this.laserInst.count = 0;
@@ -887,7 +890,7 @@ export class CombatVfxPool {
     this.laserInst.userData.noBatch = true;
     this.group.add(this.laserInst);
     for (let i = 0; i < MAX_LASERS; i++) {
-      this.laserBeams.push({ x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, dist: 1, life: 0, maxLife: 0.16 });
+      this.laserBeams.push({ x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, dist: 1, life: 0, maxLife: WEB ? 0.07 : 0.16 });
     }
   }
 
@@ -921,7 +924,7 @@ export class CombatVfxPool {
 
   spawnHitSparks(pos: Vec3, normal: Vec3): void {
     for (let k = 0; k < 3; k++) {
-      this.spawnDebris(0xffd166, pos, normal, 1.8, 3.8, 11, 0.35, 0.24, 0.024, 0.024, 0.065);
+      this.spawnDebris(WEB ? STUN_COLOR : 0xffd166, pos, normal, 1.8, 3.8, 11, 0.35, 0.24, 0.024, 0.024, 0.065);
     }
   }
 
@@ -950,7 +953,7 @@ export class CombatVfxPool {
         hist.push(this.simTime);
         while (hist.length > 0 && this.simTime - hist[0] > SUSTAINED_FIRE_WINDOW) hist.shift();
         this.shooterTimestamps.set(opts.shooterKey, hist);
-        if (hist.length > SUSTAINED_FIRE_THRESHOLD) {
+        if (hist.length > SUSTAINED_FIRE_THRESHOLD && !WEB) {
           this.smokeRibbonTimer = SMOKE_RIBBON_DURATION;
         }
       }
@@ -969,13 +972,14 @@ export class CombatVfxPool {
         this.spawnMuzzleFlash(opts.muzzlePos, opts.dir, resolveMuzzleShape(opts.weaponClass), (opts.isLocal ? 0.85 : 1.0) * (0.75 + power * 0.3));
       }
 
-      if (opts.withSmokeAndSparks) {
+      if (opts.withSmokeAndSparks && !WEB) {
         const puffCount = opts.suppressed ? 4 + Math.floor(Math.random() * 2) : Math.round((2 + Math.random() * 2) * power);
         this.spawnMuzzleSmoke(opts.muzzlePos, opts.dir, puffCount, opts.suppressed);
       }
     }
 
-    if (opts.spawnTracer && count % 3 === 0) {
+    if (WEB) this.spawnLaserBeam(opts.muzzlePos, opts.to);
+    else if (opts.spawnTracer && count % 3 === 0) {
       this.spawnTracerAndShimmer(opts.from, opts.to, opts.dir);
     }
   }
@@ -1151,6 +1155,7 @@ export class CombatVfxPool {
   }
 
   spawnCasing(origin: Vec3, rightX: number, rightZ: number): void {
+    if (WEB) return;
     const c = this.casings[this.casingCursor];
     this.casingCursor = (this.casingCursor + 1) % MAX_CASINGS;
     c.x = origin.x;
@@ -1169,8 +1174,9 @@ export class CombatVfxPool {
     c.life = 10.0;
   }
 
-  spawnImpact(pos: Vec3, normal: Vec3, surface: ImpactSurface, withParticles = true, withDecal = true, on: THREE.Object3D | null = null): void {
-    if (withDecal) {
+  spawnImpact(pos: Vec3, normal: Vec3, surface: ImpactSurface, withParticles = true, withDecal = true, on: THREE.Object3D | null = null, size = 1): void {
+    if (WEB && surface !== 'glass') return this.spawnStunImpact(pos, normal, withParticles);
+    if (withDecal && !WEB) {
       const slot = this.decalCursor;
       const d = this.decals[slot];
       this.decalCursor = (this.decalCursor + 1) % MAX_DECALS;
@@ -1188,7 +1194,7 @@ export class CombatVfxPool {
       d.qy = CombatVfxPool.tmpQuat.y;
       d.qz = CombatVfxPool.tmpQuat.z;
       d.qw = CombatVfxPool.tmpQuat.w;
-      const at = new THREE.Matrix4().compose(new THREE.Vector3(d.px, d.py, d.pz), CombatVfxPool.tmpQuat, new THREE.Vector3(1, 1, 1));
+      const at = new THREE.Matrix4().compose(new THREE.Vector3(d.px, d.py, d.pz), CombatVfxPool.tmpQuat, new THREE.Vector3(size, size, 1));
       this.decalInst.setMatrixAt(slot, at);
       this.decalTileAttr.setX(slot, d.tile);
       d.on = on;
@@ -1255,6 +1261,18 @@ export class CombatVfxPool {
         this.spawnDebris(0x6b7280, pos, normal, 0.9, 2.4, 11, 0.2, 0.4, 0.03, 0.03, 0.03);
       }
     }
+  }
+
+  /** Betäubungsladung an der Wand: kurze blaue Funken, kein Loch. */
+  private spawnStunImpact(pos: Vec3, normal: Vec3, withParticles: boolean): void {
+    this.spawnChainArc(pos, { x: pos.x + normal.x * 0.12 + (Math.random() - 0.5) * 0.4, y: pos.y + normal.y * 0.12 + (Math.random() - 0.5) * 0.4, z: pos.z + normal.z * 0.12 + (Math.random() - 0.5) * 0.4 }, false);
+    if (withParticles) for (let i = 0; i < 4; i++) this.spawnDebris(STUN_COLOR, pos, normal, 1.4, 3.2, 9, 0.3, 0.26, 0.022, 0.022, 0.07);
+  }
+
+  /** Funken, die über einen Betäubten laufen (`at` = Körpermitte). */
+  spawnStunned(at: Vec3): void {
+    const spot = (): Vec3 => ({ x: at.x + (Math.random() - 0.5) * 0.7, y: at.y + (Math.random() - 0.5) * 0.5, z: at.z + (Math.random() - 0.5) * 0.7 });
+    this.spawnChainArc(spot(), spot(), false);
   }
 
   private spawnDebris(

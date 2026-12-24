@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Block, MissionDefinition } from '../../core/mission';
 import { ANNEX_MODELS } from './annexModels';
 import { HOTEL_MODELS } from './hotelModels';
+import { SERVICE_MODELS } from './serviceModels';
 import { STOCK_MODELS } from './stockModels';
 import { dice, evenly, separateFaces, type Build, type Model, type Part } from './modelParts';
 
@@ -57,6 +58,7 @@ const MODELS: Record<string, Build> = {
   ...ANNEX_MODELS,
   ...HOTEL_MODELS,
   ...STOCK_MODELS,
+  ...SERVICE_MODELS,
   theke: counter('#33373b', '#a8aeb0'),
   kassenband: (w, h, d) => ({
     solid: [

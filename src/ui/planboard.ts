@@ -180,7 +180,8 @@ export function openPlanBoard(hooks: PlanBoardHooks): void {
     if (!view) return;
     e.preventDefault();
     (document.activeElement as HTMLElement | null)?.blur();
-    canvas.setPointerCapture(e.pointerId);
+    // Der Zeiger des Controllers ist dem Browser unbekannt und lässt sich nicht festhalten
+    if (e.isTrusted) canvas.setPointerCapture(e.pointerId);
     const [x, z] = world(e);
     if (e.button === 1 || (e.button === 0 && tool === 'move')) {
       const m = tool === 'move' && e.button === 0 ? pick(x, z) : null;

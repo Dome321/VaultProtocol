@@ -1,9 +1,11 @@
+import { en, usd } from '../i18n/lang';
+import type { IncidentKind } from './living';
 import type { AdminMissionCommand } from './admin';
 import type { HqPerks } from './headquarters';
 import { SecurityCamera, type CameraEvent } from './camera';
 import { Civilian, type CivilianEvent } from './civilian';
 import {
-  AIM_SPEED, homeIn, PISTOL, PlayerState, resolveMelee, resolvePierce, resolveShot, spreadDir, targetCenter, withSilencer,
+  AIM_SPEED, homeIn, PISTOL, PlayerState, resolveMelee, resolvePierce, resolveShot, HEAD_DAMAGE, isHeadshot, rayCylinder, spreadDir, targetCenter, withSilencer,
   type ShotTarget, type WeaponConfig,
 } from './combat';
 import { NO_GEAR, type Gear } from './character';
@@ -107,6 +109,8 @@ export interface HeistOptions {
   handSlot?: boolean;
   /** Funkaufträge während des Überfalls. */
   contracts?: boolean;
+  /** Betäubungswaffen (Web-Fassung): Unbeteiligte sind kein Ziel, Schüsse und Schläge gehen an ihnen vorbei. */
+  sparing?: boolean;
   /** Vorrat an Kabelbindern (aus der Kampagne). Standard: 4, wenn 'zipties' in der Ausrüstung. */
   zipties?: number;
   /** Abzug auf die Polizei-Anrückzeit (Fahndungsdruck, Sekunden). */
@@ -147,6 +151,7 @@ export type HeistEvent =
   | { type: 'bodyFound'; by: string }
   | { type: 'spotted'; by: string }
   | { type: 'camerasDisabled' }
+  | { type: 'incident'; kind: IncidentKind; state: 'start' | 'end'; text: string }
   | { type: 'powerCut' }
   | { type: 'laserTripped'; id: string }
   | { type: 'getawayCalled'; delay: number }
@@ -215,7 +220,7 @@ export type HeistEvent =
   | { type: 'lockpickPin'; pinsSet: number }
   | { type: 'lockpickFail' }
   | { type: 'lockpickDone'; id: string }
-  | { type: 'shot'; by: string; from: Vec3; to: Vec3; hit: 'player' | 'police' | 'guard' | 'civilian' | 'shield' | null; targetId?: string; operative?: number; weapon?: WeaponId; mutation?: MutationEffect['kind'] }
+  | { type: 'shot'; by: string; from: Vec3; to: Vec3; hit: 'player' | 'police' | 'guard' | 'civilian' | 'shield' | null; targetId?: string; /** Kopftreffer */ head?: boolean; operative?: number; weapon?: WeaponId; mutation?: MutationEffect['kind'] }
   | { type: 'explosion'; at: Vec3; radius: number }
   /** Blitz springt von einem Ziel zum nächsten. */
   | { type: 'chainArc'; from: Vec3; to: Vec3 }
@@ -439,6 +444,7 @@ export class HeistSession {
     return this.op.touchingLasers;
   }
   readonly handSlot: boolean;
+  readonly sparing: boolean;
   /** Funkaufträge (null = ausgeschaltet). */
   readonly contracts: ContractDesk | null;
   private bagsSecured = 0;
@@ -606,6 +612,7 @@ export class HeistSession {
     if (options.perks?.cameraBlackout) for (const c of this.cameras) c.jam(options.perks.cameraBlackout);
     this.perks = options.perks ?? null;
     this.handSlot = !!options.handSlot;
+    this.sparing = !!options.sparing;
     // Eigener Zufall, damit die Aufträge nichts am übrigen Ablauf ändern
     this.contracts = options.contracts && !mission.tutorial ? new ContractDesk(new Rng(((options.seed ?? hashSeed(mission.id)) ^ 0x5ca1ab1e) >>> 0)) : null;
     for (const op of this.operatives) {
@@ -791,6 +798,7 @@ export class HeistSession {
       case 'power':
         if (this.powerOn && !c.on) this.emit({ type: 'powerCut' });
         this.powerOn = c.on;
+        this.outage = 0;
         break;
       case 'alarm':
         this.raiseAlarm('Der Admin hat Alarm ausgelöst');
@@ -918,6 +926,7 @@ export class HeistSession {
     if (lead) this.crewDriver?.update(dt, lead.player, noises);
 
     this.updateContracts(dt);
+    this.updateIncident(dt);
     this.updateVaultLeaves(frame);
 
     // Bohrer
@@ -1273,7 +1282,7 @@ export class HeistSession {
     for (const d of this.drills) {
       if (!d.jammed) continue;
       out.push({
-        id: `drillfix:${d.id}`, label: 'Bohrer reparieren', pos: d.pos, radius: 2.2, holdTime: 2, enabled: true,
+        id: `drillfix:${d.id}`, label: 'Bohrer reparieren', pos: d.pos, radius: 2.6, holdTime: 2, enabled: true,
       });
     }
     const ex = this.mission.extraction;
@@ -1497,8 +1506,9 @@ export class HeistSession {
       this.emit({ type: 'sensorsDisabled', id: e.disableSensors });
       this.addLog(`${this.sensorLabel(e.disableSensors)} abgeschaltet.`);
     }
-    if (e.cutPower && this.powerOn) {
+    if (e.cutPower && (this.powerOn || this.outage > 0)) {
       this.powerOn = false;
+      this.outage = 0;
       for (const sg of this.mission.sensors ?? []) {
         if (sg.powered !== false && this.sensorsActive.delete(sg.id)) this.emit({ type: 'sensorsDisabled', id: sg.id });
       }
@@ -1515,13 +1525,13 @@ export class HeistSession {
     if (e.spawnLoot) this.spawnLoot(it.id, it.pos, e.spawnLoot);
     if (e.give) {
       this.inventory.add(e.give);
-      this.addLog(`Erhalten: ${it.label.replace(/ nehmen$/, '')}`);
+      this.addLog(`Erhalten: ${it.label.replace(en ? /^Take (the )?/ : / nehmen$/, '')}`);
     }
     if (e.loot) {
       const kind = e.bagKind ?? 'cash';
       this.carried = { id: it.id, kind, value: e.loot, pos: { ...it.pos }, objective: e.completes, fragile: e.fragile };
       this.emit({ type: 'bagPickup', bagId: it.id });
-      this.addLog(`${LOOT_KINDS[kind].label} gepackt (${e.loot.toLocaleString('de-DE')} $) – zum Fluchtpunkt bringen`);
+      this.addLog(`${LOOT_KINDS[kind].label} gepackt (${usd(e.loot)}) – zum Fluchtpunkt bringen`);
     }
     if (e.open) {
       frame.opened.push(e.open);
@@ -2040,7 +2050,7 @@ export class HeistSession {
     if (bag.fragile) {
       bag.value = Math.round(bag.value * FRAGILE_DROP_FACTOR);
       this.emit({ type: 'bagDamaged', bagId: bag.id, value: bag.value });
-      this.addLog(`Vorsicht, zerbrechlich! Wert sinkt auf ${bag.value.toLocaleString('de-DE')} $.`);
+      this.addLog(`Vorsicht, zerbrechlich! Wert sinkt auf ${usd(bag.value)}.`);
     }
   }
 
@@ -2197,6 +2207,60 @@ export class HeistSession {
     }
   }
 
+  /** Restdauer eines vorübergehenden Stromausfalls. */
+  private outage = 0;
+  private incidentDone = false;
+  /** Tasche des Geldboten: verschwindet wieder, solange sie niemand anfasst. */
+  private courier: { bag: LootBag; until: number } | null = null;
+
+  private updateIncident(dt: number): void {
+    const say = (state: 'start' | 'end', text: string): void => {
+      this.emit({ type: 'incident', kind: i!.kind, state, text });
+    };
+    const i = this.mission.incident;
+    if (!i) return;
+    if (this.outage > 0) {
+      this.outage -= dt;
+      if (this.outage <= 0) {
+        this.outage = 0;
+        this.powerOn = true;
+        say('end', 'Der Strom ist wieder da');
+      }
+    }
+    if (this.courier && this.elapsed >= this.courier.until) {
+      const at = this.bags.indexOf(this.courier.bag);
+      if (at >= 0) {
+        this.bags.splice(at, 1);
+        say('end', 'Der Geldbote hat seine Tasche geholt');
+      }
+      this.courier = null;
+    }
+    if (this.incidentDone || this.elapsed < i.at) return;
+    this.incidentDone = true;
+    const drop = (value: number, objective?: string): LootBag => {
+      const bag: LootBag = { id: `incident:${i.kind}`, kind: 'cash', value, pos: { x: i.pos!.x, y: this.nav.groundY(i.pos!) + 0.25, z: i.pos!.z }, objective };
+      this.bags.push(bag);
+      return bag;
+    };
+    if (i.kind === 'strom') {
+      if (!this.powerOn) return;
+      this.powerOn = false;
+      this.outage = i.duration!;
+      for (const c of this.cameras) if (c.state !== 'off') c.jam(i.duration!);
+      this.emit({ type: 'powerCut' });
+      say('start', 'Stromausfall, Kameras und Laser sind kurz blind');
+    } else if (i.kind === 'bote') {
+      this.courier = { bag: drop(i.value!), until: this.elapsed + i.duration! };
+      say('start', 'Der Geldbote ist zu früh dran, seine Tasche steht unbewacht da');
+    } else if (i.kind === 'dieb') {
+      const loot = i.targets!.map((id) => this.interactables.find((x) => x.id === id)!).find((x) => x.enabled);
+      if (!loot) return;
+      loot.enabled = false;
+      drop(Math.round((loot.effect.loot! * 1.6) / 100) * 100, loot.effect.completes);
+      say('start', 'Ein anderer Dieb war schneller und hat auf der Flucht seine Tasche verloren');
+    } else say('start', 'Der Hausmeister ist noch im Haus und macht seine Runde');
+  }
+
   private updateContracts(dt: number): void {
     const desk = this.contracts;
     if (!desk) return;
@@ -2216,7 +2280,7 @@ export class HeistSession {
     this.securedLoot += bag.value;
     this.bagsSecured++;
     this.emit({ type: 'bagSecured', bagId: bag.id, value: bag.value });
-    this.addLog(`Beute gesichert: +${bag.value.toLocaleString('de-DE')} $`);
+    this.addLog(`Beute gesichert: +${usd(bag.value)}`);
     if (bag.objective) this.completeObjective(bag.objective);
   }
 
@@ -2384,7 +2448,8 @@ export class HeistSession {
       for (const t of res.targets) {
         // Schilde halten nicht: der Treffer zählt wie von hinten
         const from = t.kind === 'police' ? vec3(2 * t.pos.x - eye.x, eye.y, 2 * t.pos.z - eye.z) : eye;
-        const r = this.hitTarget(t, w.damage, from);
+        const at = eye.y + dir.y * (rayCylinder(eye, dir, t) ?? 0);
+        const r = this.hitTarget(t, w.damage, from, isHeadshot({ ...eye, y: at }, t));
         hit ??= r;
       }
       this.emit({ ...shotInfo, to: res.to, hit, targetId: res.targets[0]?.id });
@@ -2392,17 +2457,18 @@ export class HeistSession {
     }
     const res = resolveShot(eye, dir, all, this.lineOfSight, w.range);
     const t = res.target;
-    const hit = t ? this.hitTarget(t, w.damage, eye) : null;
-    this.emit({ ...shotInfo, to: res.to, hit, targetId: t?.id });
+    const head = !!t && isHeadshot(res.to, t);
+    const hit = t ? this.hitTarget(t, w.damage, eye, head) : null;
+    this.emit({ ...shotInfo, to: res.to, hit, targetId: t?.id, head: head && hit !== 'shield' });
     if (m?.kind === 'explosive') this.explode(res.to, eye, m.radius, m.damage, t?.id);
     if (m?.kind === 'chain' && t && t.kind !== 'civilian') this.chain(t, eye, w.damage, m);
     return !!t && t.kind !== 'civilian';
   }
 
   /** Schaden an einem Ziel verbuchen. */
-  private hitTarget(t: ShotTarget, damage: number, from: Vec3): 'police' | 'guard' | 'civilian' | 'shield' {
+  private hitTarget(t: ShotTarget, damage: number, from: Vec3, head = false): 'police' | 'guard' | 'civilian' | 'shield' {
     if (t.kind === 'police') {
-      const r = this.police.damageUnit(t.id, damage, from);
+      const r = this.police.damageUnit(t.id, head ? damage * HEAD_DAMAGE : damage, from, head);
       if (r === 'down') {
         this.kills++;
         this.emit({ type: 'unitDown', id: t.id });
@@ -2466,7 +2532,7 @@ export class HeistSession {
     const out: ShotTarget[] = [];
     for (const u of this.police.units) if (u.alive) out.push({ id: u.id, kind: 'police', pos: u.pos, radius: 0.4, height: 1.85 });
     for (const g of this.guards) if (g.conscious) out.push({ id: g.id, kind: 'guard', pos: g.pos, radius: 0.4, height: 1.85 });
-    for (const c of this.civilians) {
+    for (const c of this.sparing ? [] : this.civilians) {
       if (!c.alive || c.gone) continue;
       // Geduckte/gefesselte Zivilisten sind kleiner
       const low = c.state === 'cowering' || c.state === 'tied';

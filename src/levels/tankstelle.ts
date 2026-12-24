@@ -50,6 +50,10 @@ const blocks: Block[] = [
   { id: 'canopy', pos: vec3(0, 4.7, -8.2), size: vec3(14.5, 0.6, 8.5), kind: 'floor', model: 'tankdach' },
   { id: 'getawayVan', pos: vec3(11.4, 1.1, -3.9), size: vec3(4.4, 2.2, 2.1), kind: 'prop' },
   sign('SHOP 24 H', 1.6, 3.75, -0.2, 3.2),
+  // Vorplatz: Preismast an der Straße, Luft und Wasser, Eis und Gasflaschen vor dem Laden, Abfallkörbe an den Zapfinseln
+  item('preismast', -13.4, -16.6, 2, 5.4, 0.5, { face: 's' }), item('luftwasser', -14.6, -3.2, 0.6, 1.5, 0.45, { face: 's' }),
+  item('eistruhe', -7.6, -0.62, 1.5, 1.9, 0.8, { face: 's' }), item('gasflaschen', -5.6, -0.6, 1.7, 1.8, 0.7, { face: 's' }),
+  ...[-4.6, 4.6].map((x) => item('putzstation', x, -7.5, 0.45, 1.15, 0.4, { face: 's' })),
   // Rand der Einfahrt
   edge('W', -16, -19, -16, 0), edge('E', 16, -19, 16, 0), edge('S', -16, -19, 16, -19), edge('NW', -16, 0, -9, 0), edge('NE', 9, 0, 16, 0),
 ];

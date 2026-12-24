@@ -334,3 +334,31 @@ export function renderShot(spec: ShotSpec, suppressed: boolean, rate: number, ra
   }
   return out;
 }
+
+/**
+ * Stromstoß der Betäubungswaffen (Web-Fassung): fallendes Surren, darüber ein Knistern im Takt der Funken. `power` 0,06…0,42 wie `pressGain`.
+ */
+export function renderStun(power: number, rate: number, random: () => number = Math.random): Float32Array {
+  const size = Math.min(1, Math.max(0, (power - 0.06) / 0.36));
+  const n = Math.round((0.16 + size * 0.2) * rate);
+  const d = new Float32Array(n);
+  const base = 1500 - size * 900;
+  let phase = 0;
+  let last = 0;
+  let high = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / rate;
+    const f = 130 + base * Math.exp(-t / (0.03 + size * 0.025));
+    phase += (TAU * f) / rate;
+    const hum = Math.sin(phase) + 0.45 * Math.sin(phase * 2.01) + 0.25 * Math.sin(phase * 3.02);
+    const noise = random() * 2 - 1;
+    high = 0.72 * (high + noise - last);
+    last = noise;
+    const spark = Math.max(0, Math.sin(TAU * (62 - size * 20) * t)) ** 6;
+    const fade = Math.min(1, t / 0.0015) * Math.exp(-t / (0.055 + size * 0.07)) * Math.min(1, (n - i) / (0.02 * rate));
+    d[i] = (hum * 0.55 + high * (0.35 + spark * 1.5)) * fade;
+  }
+  const top = d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) || 1;
+  for (let i = 0; i < n; i++) d[i] = (d[i] / top) * 0.9;
+  return d;
+}

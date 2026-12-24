@@ -64,11 +64,12 @@ export class ViewRecoil {
     this.pitch = Math.min(0.075, this.pitch);
   }
 
-  apply(camera: Camera): void {
+  /** `scale` = Stärke der Kamerabewegung aus den Einstellungen. */
+  apply(camera: Camera, scale = 1): void {
     if (Math.abs(this.pitch) + Math.abs(this.yaw) + Math.abs(this.roll) < 1e-5) return;
-    camera.rotation.x += this.pitch;
-    camera.rotation.y += this.yaw;
-    camera.rotation.z += this.roll;
+    camera.rotation.x += this.pitch * scale;
+    camera.rotation.y += this.yaw * scale;
+    camera.rotation.z += this.roll * scale;
     camera.updateMatrixWorld();
   }
 }

@@ -1,0 +1,375 @@
+{
+ "Zuverlässige Dienstpistole. Leicht und genau, aber wenig Schaden.": [
+  "Zuverlässiger Handtaser. Leicht und genau, aber wenig Wirkung.",
+  "Reliable stun pistol. Light and accurate, but weak."
+ ],
+ "Jeder Schuss teilt sich in fünf Kugeln, verbraucht aber nur eine.": [
+  "Jeder Schuss teilt sich in fünf Ladungen, verbraucht aber nur eine.",
+  "Every shot splits into five charges but uses only one."
+ ],
+ "Schwerer Revolver. Ein Treffer sitzt, dafür nur sechs Schuss und langes Nachladen.": [
+  "Schwerer Revolver. Ein Treffer sitzt, dafür nur sechs Ladungen und langes Nachladen.",
+  "Heavy revolver. A hit really counts, but only six charges and a long reload."
+ ],
+ "Jeder Treffer legt die Kugel zurück ins Magazin.": [
+  "Jeder Treffer legt die Ladung zurück ins Magazin.",
+  "Every hit puts the charge back into the magazine."
+ ],
+ "Kugeln ziehen von selbst zum nächsten Gegner vor dir.": [
+  "Ladungen ziehen von selbst zum nächsten Gegner vor dir.",
+  "Charges steer themselves to the next opponent in front of you."
+ ],
+ "Präzisionsgewehr. Aus der Hüfte unbrauchbar, gezielt tödlich über jede Entfernung.": [
+  "Präzisionsgewehr. Aus der Hüfte unbrauchbar, gezielt betäubt es über jede Entfernung.",
+  "Precision rifle. Useless from the hip, but aimed it stuns at any distance."
+ ],
+ "Leichtes Maschinengewehr. 80 Schuss Dauerfeuer, dafür langsam und ewiges Nachladen.": [
+  "Schwerer Dauerblitzer. 80 Ladungen am Stück, dafür langsam und ewiges Nachladen.",
+  "Heavy continuous stunner. 80 charges in one go, but slow and an endless reload."
+ ],
+ "Flache Taschenpistole. Leise und leicht, aber nur sieben schwache Schuss.": [
+  "Flacher Taschentaser. Leise und leicht, aber nur sieben schwache Ladungen.",
+  "Flat pocket stunner. Quiet and light, but only seven weak charges."
+ ],
+ "Leichter Kunststoffrahmen, 17 Schuss, geht nie kaputt. Der Abzug ist etwas unruhig.": [
+  "Leichter Kunststoffrahmen, 17 Ladungen, geht nie kaputt. Der Abzug ist etwas unruhig.",
+  "Light polymer frame, 17 charges, never breaks. The trigger is a little twitchy."
+ ],
+ "Ein Schuss, drei Kugeln.": [
+  "Ein Schuss, drei Ladungen.",
+  "One shot, three charges."
+ ],
+ "Jeder Treffer legt zwei Kugeln zurück ins Magazin.": [
+  "Jeder Treffer legt zwei Ladungen zurück ins Magazin.",
+  "Every hit puts two charges back into the magazine."
+ ],
+ "Schweres Kaliber aus massivem Stahl. Kräftig, aber nur acht Schuss.": [
+  "Schwere Entladung aus massivem Stahl. Kräftig, aber nur acht Ladungen.",
+  "Heavy discharge in solid steel. Powerful, but only eight charges."
+ ],
+ "Kugeln ziehen leicht zum nächsten Gegner.": [
+  "Ladungen ziehen leicht zum nächsten Gegner.",
+  "Charges drift slightly toward the next opponent."
+ ],
+ "Bullpup mit 50 Schuss quer auf dem Rücken. Sehr schnell, einzeln wenig Wirkung.": [
+  "Bullpup mit 50 Ladungen quer auf dem Rücken. Sehr schnell, einzeln wenig Wirkung.",
+  "Bullpup with 50 charges lying across its back. Very fast, little effect per hit."
+ ],
+ "Kugeln jagen dem nächsten Gegner hinterher.": [
+  "Ladungen jagen dem nächsten Gegner hinterher.",
+  "Charges chase the next opponent."
+ ],
+ "Jede Kugel springt als Funke auf den nächsten Gegner.": [
+  "Jede Ladung springt als Funke auf den nächsten Gegner.",
+  "Every charge jumps to the next opponent as a spark."
+ ],
+ "Ein Schuss, vier Kugeln.": [
+  "Ein Schuss, vier Ladungen.",
+  "One shot, four charges."
+ ],
+ "Jeder Treffer legt drei Kugeln zurück ins Magazin.": [
+  "Jeder Treffer legt drei Ladungen zurück ins Magazin.",
+  "Every hit puts three charges back into the magazine."
+ ],
+ "Kanonenkugel": [
+  "Kugelblitz",
+  "Ball Lightning"
+ ],
+ "Gurtgespeistes Maschinengewehr mit 100 Schuss. Hält ganze Straßen auf, bewegt sich wie ein Schrank.": [
+  "Dauerblitzer mit 100 Ladungen. Hält ganze Straßen auf, bewegt sich wie ein Schrank.",
+  "Continuous stunner with 100 charges. Holds up whole streets, moves like a wardrobe."
+ ],
+ "Kampfmesser": [
+  "Schockstab",
+  "Shock baton"
+ ],
+ "Feststehende Klinge mit Blutrinne und Ledergriff. Überwältigt Wachen etwas schneller.": [
+  "Fester Stab mit Ledergriff und Kontakten an der Spitze. Überwältigt Wachen etwas schneller.",
+  "Solid baton with a leather grip and contacts at the tip. Takes guards down slightly faster."
+ ],
+ "Die Klinge trifft doppelt so weit.": [
+  "Der Funke springt doppelt so weit.",
+  "The spark jumps twice as far."
+ ],
+ "Springmesser": [
+  "Teleskopstab",
+  "Telescopic baton"
+ ],
+ "Knopf drücken, Klinge draußen. Sehr schnell, aber mit wenig Wucht.": [
+  "Knopf drücken, Stab draußen. Sehr schnell, aber mit wenig Wirkung.",
+  "Push the button, baton is out. Very fast, but with little effect."
+ ],
+ "Butterfly": [
+  "Wirbelstab",
+  "Whirl baton"
+ ],
+ "Balisong mit zwei schwingenden Griffhälften. Wirbelt beim Ziehen und Betrachten durch die Finger.": [
+  "Leichter Kurzstab. Wirbelt beim Ziehen und Betrachten durch die Finger.",
+  "Light short baton. Whirls through your fingers when drawn or inspected."
+ ],
+ "Karambit": [
+  "Hakenstab",
+  "Hook baton"
+ ],
+ "Gebogene Klinge mit Fingerring. Weiter Schnitt, der mehrere Gegner erwischt.": [
+  "Gebogener Stab mit Fingerring. Weiter Schwung, der mehrere Gegner erwischt.",
+  "Curved baton with a finger ring. A wide swing that catches several opponents."
+ ],
+ "Machete": [
+  "Langstab",
+  "Long baton"
+ ],
+ "Langes, schweres Blatt. Langsam, trifft aber weit und hart.": [
+  "Langer, schwerer Stab. Langsam, betäubt aber weit und kräftig.",
+  "Long, heavy baton. Slow, but it stuns far and hard."
+ ],
+ "Klingensturm": [
+  "Funkensturm",
+  "Spark Storm"
+ ],
+ "Schneidet auch durch Schilde.": [
+  "Der Funke geht auch durch Schilde.",
+  "The spark goes through shields too."
+ ],
+ "Hartkern-Munition": [
+  "Starke Zellen",
+  "Power cells"
+ ],
+ "Würgebohrung": [
+  "Bündelkopf",
+  "Focus nozzle"
+ ],
+ "Schrot bleibt enger zusammen": [
+  "Ladungen bleiben enger zusammen",
+  "Charges stay closer together"
+ ],
+ "Halb so viel mehr Schuss": [
+  "Halb so viele Ladungen mehr",
+  "Half as many charges again"
+ ],
+ "Mehr als doppelt so viel Schuss": [
+  "Mehr als doppelt so viele Ladungen",
+  "More than twice as many charges"
+ ],
+ "Wellenschliff": [
+  "Starker Akku",
+  "Strong battery"
+ ],
+ "Geschwärzte Klinge": [
+  "Leise Kontakte",
+  "Quiet contacts"
+ ],
+ "Schlagring-Griff": [
+  "Griff mit Handschutz",
+  "Grip with hand guard"
+ ],
+ "Klinge": [
+  "Kontakte",
+  "Contacts"
+ ],
+ "Messergriff": [
+  "Stabgriff",
+  "Baton grip"
+ ],
+ "Messer": [
+  "Schockstab",
+  "Shock baton"
+ ],
+ "Maschinenpistole": [
+  "Schnellblitzer",
+  "Rapid stunner"
+ ],
+ "Maschinengewehr": [
+  "Dauerblitzer",
+  "Heavy stunner"
+ ],
+ "Sturmgewehr": [
+  "Blitzgewehr",
+  "Stun rifle"
+ ],
+ "Flinte": [
+  "Streublitzer",
+  "Scatter stunner"
+ ],
+ "Pistole": [
+  "Handtaser",
+  "Stun pistol"
+ ],
+ "Reihenpistole": [
+  "Reihentaser",
+  "Burst stunner"
+ ],
+ "Messer ist dabei": [
+  "Schockstab ist dabei",
+  "Shock baton is coming along"
+ ],
+ "Ein Messer passt ins Gepäck": [
+  "Ein Schockstab passt ins Gepäck",
+  "One shock baton fits in your bag"
+ ],
+ "Messerbrett": [
+  "Stabhalter",
+  "Baton rack"
+ ],
+ "Niemand verletzt": [
+  "Niemand gefährdet",
+  "Nobody in danger"
+ ],
+ "Raub eine Bank oder ein Lager aus, ohne jemanden zu überwältigen oder zu verletzen.": [
+  "Raub eine Bank oder ein Lager aus, ohne jemanden zu überwältigen oder zu betäuben.",
+  "Rob a bank or a depot without taking down or stunning anyone."
+ ],
+ "Entkomm während eines Großeinsatzes der Polizei, ohne einen Schuss abzugeben, der tötet.": [
+  "Entkomm während eines Großeinsatzes der Polizei, ohne jemanden zu betäuben.",
+  "Escape during a full police assault without stunning anyone."
+ ],
+ "Wache mit der Waffe bedrohen oder ausschalten, sie hat den Schlüssel dabei": [
+  "Wache aufhalten oder betäuben, sie hat den Schlüssel dabei",
+  "Stop the guard or stun them, they carry the key"
+ ],
+ "Das Spiel zeigt Raub und Waffengewalt.": [
+  "Alle Waffen betäuben nur. Niemand wird verletzt.",
+  "All weapons only stun. Nobody gets hurt."
+ ],
+ "Das Spiel handelt von Raubüberfällen. Menschen werden mit Schusswaffen und Messern bedroht, gefesselt, verletzt und getötet.": [
+  "Das Spiel handelt von erfundenen Raubüberfällen. Alle Waffen betäuben nur, niemand stirbt, und Unbeteiligte lassen sich nicht treffen.",
+  "This game is about made-up robberies. All weapons only stun, nobody dies, and bystanders cannot be hit."
+ ],
+ "Beim Alarm blinkt rotes Licht, Schüsse blitzen und sind laut.": [
+  "Beim Alarm blinkt rotes Licht, Schüsse blitzen blau.",
+  "Red lights blink during an alarm. Shots flash blue."
+ ],
+ "Blutmond": [
+  "Kupfermond",
+  "Copper Moon"
+ ],
+ "Der Code enthält Geld, Waffen, Hauptquartier und Rekorde. Bewahre ihn irgendwo auf oder nimm ihn mit auf einen anderen PC.": [
+  "Der Code enthält Geld, Waffen, Hauptquartier und Rekorde. Bewahre ihn irgendwo auf.",
+  "The code contains your money, weapons, headquarters and records. Keep it somewhere safe."
+ ],
+ "Winzige Reihenfeuerpistole. Irre schnell, ungenau und nach zwei Sekunden leer.": [
+  "Winziger Reihentaser. Irre schnell, ungenau und nach zwei Sekunden leer.",
+  "Tiny burst stunner. Insanely fast, inaccurate and empty after two seconds."
+ ],
+ "Kompakte Maschinenpistole für enge Gänge. Schwach auf Entfernung.": [
+  "Kompakter Schnellblitzer für enge Gänge. Schwach auf Entfernung.",
+  "Compact rapid stunner for tight corridors. Weak at range."
+ ],
+ "Pumpflinte. Räumt aus der Nähe alles ab, ab 15 Metern fast nutzlos.": [
+  "Streublitzer. Betäubt aus der Nähe mehrere auf einmal, ab 15 Metern fast nutzlos.",
+  "Scatter stunner. Stuns several at once up close, almost useless past 15 meters."
+ ],
+ "Sturmgewehr für alles. Nichts kann es am besten, nichts schlecht. Laut und schwer.": [
+  "Blitzgewehr für alles. Nichts kann es am besten, nichts schlecht. Laut und schwer.",
+  "All-round stun rifle. Best at nothing, bad at nothing. Loud and heavy."
+ ],
+ "Dienstpistole der Profis. Schießt sich genau und kontrolliert, kostet dafür mehr.": [
+  "Handtaser der Profis. Genau und gut zu kontrollieren, kostet dafür mehr.",
+  "The professionals' stun pistol. Accurate and easy to control, but it costs more."
+ ],
+ "Riesige Magnum-Pistole. Wirft jeden um, tritt aber wie ein Pferd.": [
+  "Riesiger Handtaser. Legt jeden schlafen, tritt aber wie ein Pferd.",
+  "Huge stun pistol. Puts anyone to sleep, but kicks like a horse."
+ ],
+ "Die Maschinenpistole der Spezialkräfte. Schnell und erstaunlich genau.": [
+  "Der Schnellblitzer der Spezialkräfte. Schnell und erstaunlich genau.",
+  "The special forces' rapid stunner. Fast and surprisingly accurate."
+ ],
+ "Halbautomatische Kampfflinte. Schießt so schnell du abdrückst, ist aber schwer.": [
+  "Halbautomatischer Streublitzer. Blitzt so schnell du abdrückst, ist aber schwer.",
+  "Semi-automatic scatter stunner. Fires as fast as you pull the trigger, but it's heavy."
+ ],
+ "Leichtes, sehr vielseitiges Sturmgewehr. Schnell und genau, je Treffer etwas schwächer.": [
+  "Leichtes, sehr vielseitiges Blitzgewehr. Schnell und genau, je Treffer etwas schwächer.",
+  "Light, very versatile stun rifle. Fast and accurate, slightly weaker per hit."
+ ],
+ "Halbautomatisches Scharfschützengewehr. Schnelle Folgeschüsse, aber kein sicherer Einzeltreffer.": [
+  "Halbautomatisches Präzisionsgewehr. Schnelle Folgeschüsse, aber ein Treffer reicht nicht immer.",
+  "Semi-automatic precision rifle. Fast follow-up shots, but one hit isn't always enough."
+ ],
+ "Großkaliber gegen Material. Verheerend, riesig, und die ganze Stadt hört es.": [
+  "Größte Entladung von allen. Riesig, und die ganze Stadt hört es.",
+  "The biggest discharge of all. Huge, and the whole city hears it."
+ ],
+ "Maschinenpistolen": [
+  "Schnellblitzer",
+  "Rapid stunner"
+ ],
+ "Flinten": [
+  "Streublitzer",
+  "Scatter stunner"
+ ],
+ "Sturmgewehre": [
+  "Blitzgewehre",
+  "Stun rifle"
+ ],
+ "Maschinengewehre": [
+  "Dauerblitzer",
+  "Heavy stunner"
+ ],
+ "Pistolen": [
+  "Handtaser",
+  "Stun pistol"
+ ],
+ "Schusswaffen dabei": [
+  "Waffen dabei",
+  "{0} of {1} weapons with you",
+  "{0} von {1} Waffen dabei"
+ ],
+ "Schuss, Nachladen": [
+  "Ladungen, Nachladen",
+  "{0}{1} damage, {2} charges, reload {3}",
+  "{0}{1} Schaden, {2} Ladungen, Nachladen {3}"
+ ],
+ "Schusswaffen kannst du nicht tragen. Lass erst eine zu Hause.": [
+  "Waffen kannst du nicht tragen. Lass erst eine zu Hause.",
+  "You can't carry more than {0} weapons. Leave one at home first.",
+  "Mehr als {0} Waffen kannst du nicht tragen. Lass erst eine zu Hause."
+ ],
+ "Eine Schusswaffe muss mit.": [
+  "Eine Waffe muss mit.",
+  "One weapon has to come along."
+ ],
+ "Ausgeschaltete Gegner": [
+  "Betäubte Gegner",
+  "Opponents stunned"
+ ],
+ "Zigarettenregal ausräumen": [
+  "Regal hinter der Kasse ausräumen",
+  "Clear out the shelf behind the counter"
+ ],
+ "Zigarre": [
+  "Kastanie",
+  "Chestnut"
+ ],
+ "Niemand stirbt": [
+  "Niemand wird betäubt",
+  "Nobody gets stunned"
+ ],
+ "} ausgeschaltet.": [
+  "} betäubt.",
+  "{0} stunned.",
+  "{0} betäubt."
+ ],
+ "Waffe 1": [
+  "Waffe 1",
+  "Weapon 1"
+ ],
+ "Waffe 2": [
+  "Waffe 2",
+  "Weapon 2"
+ ],
+ "Leise anfangen. Geht etwas schief, ziehen alle die Waffen.": [
+  "Leise anfangen. Geht etwas schief, ziehen alle die Waffen.",
+  "Start quietly. If something goes wrong, everyone draws their weapons."
+ ],
+ "getötet – die Polizei verhandelt nicht mehr!": [
+  "betäubt – die Polizei verhandelt nicht mehr!",
+  "{0} stunned. The police are done negotiating!",
+  "{0} betäubt – die Polizei verhandelt nicht mehr!"
+ ],
+ "Zivilisten getötet": [
+  "Zivilisten betäubt",
+  "Civilians stunned"
+ ]
+}

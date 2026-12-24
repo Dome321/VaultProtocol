@@ -113,7 +113,7 @@ export const SEKTOR4_MISSION: MissionDefinition = {
       effect: { open: 'blocker', spawn: ['placedBox'], completes: 'crane' },
     },
     {
-      id: 'goldDoor', label: 'Containersiegel aufbohren', pos: vec3(-18.8, 1.3, 18), radius: 2, holdTime: 1.5, requires: 'drill',
+      id: 'goldDoor', label: 'Containersiegel aufbohren', pos: vec3(-18.8, 1.3, 18), radius: 2.5, holdTime: 1.5, requires: 'drill',
       effect: {
         drill: { duration: 30 },
         spawnLoot: [

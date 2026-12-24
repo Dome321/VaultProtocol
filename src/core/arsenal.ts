@@ -1,3 +1,4 @@
+import { gateOpen } from './levelgate';
 import {
   attachmentById, bySlot, fits, isMelee, MAX_GUNS, plainBuild, reticleOf, sanitizeReticle, skinOf, skinsFor, weaponById, WEAPONS,
   type AttachmentId, type AttachmentSlot, type Reticle, type WeaponBuild, type WeaponId,
@@ -28,9 +29,11 @@ export interface ArsenalState {
 
 export interface Wallet {
   balance: number;
+  /** Punkte des Spielers: manche Waffen gibt es erst ab einer Stufe. */
+  xp?: number;
 }
 
-export type PurchaseResult = 'ok' | 'insufficientFunds' | 'alreadyOwned' | 'notOwned' | 'doesNotFit' | 'unknown';
+export type PurchaseResult = 'ok' | 'insufficientFunds' | 'alreadyOwned' | 'notOwned' | 'doesNotFit' | 'locked' | 'unknown';
 
 const fresh = (): OwnedWeapon => ({ attachments: [], fitted: {}, skins: [], skin: null, mutation: false, mutationOn: false });
 
@@ -47,6 +50,7 @@ export function buyWeapon(w: Wallet, a: ArsenalState, id: string): PurchaseResul
   const def = weaponById(id);
   if (!def) return 'unknown';
   if (a.weapons[def.id]) return 'alreadyOwned';
+  if (!gateOpen(w.xp, def.id)) return 'locked';
   if (!pay(w, def.price)) return 'insufficientFunds';
   a.weapons[def.id] = fresh();
   if (!isMelee(def.id) || !a.melee) takeAlong(a, def.id);
@@ -197,6 +201,7 @@ export const cartTotal = (items: readonly CartItem[]): number => items.reduce((s
 /** Alles aus dem Warenkorb kaufen und genau so anbauen. Reicht das Geld nicht für alles, passiert nichts. */
 export function checkout(w: Wallet, a: ArsenalState, wishes: readonly WeaponBuild[], discount = 0): PurchaseResult {
   const items = cartFor(a, wishes, discount);
+  if (items.some((i) => i.kind === 'weapon' && !gateOpen(w.xp, i.id))) return 'locked';
   if (w.balance < cartTotal(items)) return 'insufficientFunds';
   for (const i of items) {
     if (i.kind === 'weapon') buyWeapon(w, a, i.id);

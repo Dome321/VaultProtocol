@@ -146,7 +146,7 @@ function inferIdHint(civId: string): CivArchetype | null {
   const id = civId.toLowerCase();
   if (id.includes('croup') || id.includes('dealer') || id.includes('kellner') || id.includes('bar')) return 'croupier';
   if (id.includes('restaur') || id.includes('kurat') || id.includes('atelier')) return 'restorer';
-  if (id.includes('reinig') || id.includes('handwerk') || id.includes('werk')) return 'craftsman';
+  if (id.includes('reinig') || id.includes('handwerk') || id.includes('werk') || id.includes('hausmeister')) return 'craftsman';
   if (id.includes('tech') || id.includes('server') || id.includes('wartung')) return 'technician';
   if (id.includes('rentner')) return 'pensioner';
   if (id.includes('student')) return 'student';

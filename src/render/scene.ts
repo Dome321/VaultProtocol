@@ -1,3 +1,4 @@
+import { WEB } from '../edition';
 import { RestPose } from './restPose';
 import { shotPower, ViewRecoil } from './weapons/recoil';
 import { WallHanger } from './wallHanger';
@@ -215,6 +216,7 @@ import {
   getLastManualQualityChangeMs,
   getQualityPreset,
   onQualityChange,
+  pixelRatio,
   setQualityLevel,
   type QualityPreset,
 } from './quality';
@@ -348,6 +350,8 @@ export class GreyboxScene {
   private guardSpawnIndex = 0;
   private readonly cameraVisuals = new Map<string, CameraVisual>();
   private readonly policeVisuals = new Map<string, PoliceVisual>();
+  /** Gerade Betäubte (Web-Fassung): so lange laufen noch Funken über sie. */
+  private readonly stunned = new Map<string, number>();
   private policeSpawnIndex = 0;
   private readonly policeCars = new PoliceCars(this.scene);
   private readonly lightKeeper: LightKeeper;
@@ -838,7 +842,7 @@ export class GreyboxScene {
   /** Wendet Qualitätsstufe Niedrig/Mittel/Hoch live auf Renderer, Schatten & Licht-Budget an. */
   private applyQuality(preset: QualityPreset): void {
     if (this.rendererRef) {
-      this.rendererRef.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.maxPixelRatio));
+      this.rendererRef.setPixelRatio(pixelRatio(preset));
       // Schatten nur einfrieren und ausblenden: ganz abschalten hieße, alle Shader neu zu bauen
       this.rendererRef.shadowMap.autoUpdate = preset.shadowsEnabled;
       this.rendererRef.shadowMap.needsUpdate = true;
@@ -865,16 +869,19 @@ export class GreyboxScene {
 
     this.lightCones.applyQuality(preset);
     this.bloomPipeline?.applyQuality(preset);
-    this.outsideWorld?.setLowDetail?.(preset.level === 'low');
+    this.outsideWorld?.setLowDetail?.(preset.level === 'low' || preset.level === 'minimal');
   }
 
   /** Handgriffe an der eigenen Waffe, für den Ton. */
   onFoley: ((kind: 'aimIn' | 'aimOut' | 'inspect', id: string) => void) | null = null;
 
   /** Blick nach dem Schuss: nur für dieses Bild, die Spielersteuerung setzt die Kamera danach neu. */
+  /** Kamerabewegung beim Schießen (Einstellung). */
+  recoilScale = 1;
+
   applyRecoil(camera: THREE.Camera, dt: number): void {
     this.recoil.update(dt);
-    this.recoil.apply(camera);
+    this.recoil.apply(camera, this.recoilScale);
   }
 
   inspectWeapon(): void {
@@ -1025,10 +1032,11 @@ export class GreyboxScene {
         if (e.hit === 'guard' && e.targetId) {
           this.guardVisuals.get(e.targetId)?.triggerHitFlinch();
         } else if (e.hit === 'police' && e.targetId) {
-          this.policeVisuals.get(e.targetId)?.triggerHitFlinch();
+          this.policeVisuals.get(e.targetId)?.triggerHitFlinch(dir, e.head ? 1.6 : 1);
         } else if (e.hit === 'civilian' && e.targetId) {
           this.civilianVisuals.get(e.targetId)?.triggerHitFlinch();
         } else if (e.hit === 'shield') {
+          this.policeVisuals.get(e.targetId ?? '')?.triggerHitFlinch(dir, 0.45);
           this.combatVfx.spawnImpact(e.to, { x: -dir.x, y: 0.2, z: -dir.z }, 'metal', this.quality.enableSparks, false);
         } else if (e.hit === null) {
           // Vorbeigeschossen: der Einschlag sitzt an der Wand dahinter, nicht in der Luft neben dem Spieler
@@ -1048,7 +1056,9 @@ export class GreyboxScene {
           } else if (hit ? hit.look === 'open' : at.y > 0.15) {
             // Kugel fliegt ins Freie: kein Einschuss-Decal, kein Staub (A53)
           } else if (hit?.look === 'glass') {
-            this.combatVfx.spawnImpact(at, hit.normal, 'glass', this.quality.enableSparks && !near, true);
+            // Panzerglas hält, bekommt aber einen deutlichen Sprung
+            this.combatVfx.spawnImpact(at, hit.normal, 'glass', this.quality.enableSparks && !near, true, null, 2.6);
+            heistAudio.playGlassHit(eye ? Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z) : 0);
           } else if (hit !== null || at.y <= 0.15) {
             const surface = this.resolveImpactSurface(hit, at);
             this.combatVfx.spawnImpact(
@@ -1071,6 +1081,8 @@ export class GreyboxScene {
         if (e.targetId && e.hit !== 'shield') {
           (this.guardVisuals.get(e.targetId) ?? this.policeVisuals.get(e.targetId) ?? this.civilianVisuals.get(e.targetId))?.triggerHitFlinch();
         }
+      } else if (WEB && (e.type === 'guardKilled' || e.type === 'unitDown')) {
+        this.stunned.set(e.id, 1.8);
       } else if (e.type === 'explosion') {
         this.combatVfx.spawnExplosion(e.at, e.radius, this.quality.enableSparks);
       } else if (e.type === 'chainArc') {
@@ -2344,7 +2356,7 @@ export class GreyboxScene {
       if (b.id) this.vaultDoors.set(b.id, vd);
     } else if (isReserve && (b.id === 'codeDoor' || b.id === 'thermiteDoor' || b.id === 'vaultGate')) {
       custom = createReserveLayerDoor(b.id, b.size);
-    } else if ((isMuenzamt && b.id === 'vaultDoor') || b.id === 'hauptTresor' || b.id === 'devisenTresor') {
+    } else if ((isMuenzamt && b.id === 'vaultDoor') || b.id === 'hauptTresor' || b.id === 'devisenTresor' || b.id === 'barrenDoor') {
       custom = createReserveLayerDoor('thermiteDoor', b.size);
     } else if (b.model && hasModel(b.model)) {
       custom = createBlockModel(b, this.mission);
@@ -3357,6 +3369,12 @@ export class GreyboxScene {
     if (this.pistol && !session.blendedIn && !held.unarmed && this.pistol.weapon.cls !== 'melee') {
       const mPos = this.pistol.getWorldMuzzlePos(new THREE.Vector3());
       this.combatVfx.setLocalMuzzlePos({ x: mPos.x, y: mPos.y, z: mPos.z });
+    }
+    for (const [id, left] of this.stunned) {
+      const root = (this.guardVisuals.get(id) ?? this.policeVisuals.get(id))?.root;
+      if (root && Math.floor(left * 11) !== Math.floor((left - dt) * 11)) this.combatVfx.spawnStunned({ x: root.position.x, y: root.position.y + 0.3 + Math.max(0, left - 1.2), z: root.position.z });
+      if (left - dt <= 0) this.stunned.delete(id);
+      else this.stunned.set(id, left - dt);
     }
     this.combatVfx.update(dt, camera);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createFpsDowngradeTracker, evaluateFpsDowngrade, QUALITY_PRESETS } from './quality';
+import { levelForGpu, createFpsDowngradeTracker, evaluateFpsDowngrade, QUALITY_PRESETS } from './quality';
 
 describe('Qualitätsstufen & Auto-Downgrade (A52)', () => {
   it('Niedrig-Preset deaktiviert Bloom, Schatten, Lichtkegel und Partikel', () => {
@@ -46,5 +46,29 @@ describe('Qualitätsstufen & Auto-Downgrade (A52)', () => {
       }
     }
     expect(nextLow).toBe('low');
+
+    // 36 FPS reichen auf Niedrig, erst unter 32 wird die Auflösung kleiner
+    const run = (dt: number) => {
+      for (let i = 0; i < 400; i++) {
+        const res = evaluateFpsDowngrade(t, dt, 'low', 80_000 + i * 40, 30_000);
+        if (res) return res;
+      }
+      return null;
+    };
+    expect(run(1 / 36)).toBeNull();
+    expect(run(1 / 20)).toBe('minimal');
+    expect(run(0.4), 'auch bei weniger als 4 Bildern je Sekunde').toBe('minimal');
+    expect(evaluateFpsDowngrade(t, 1 / 5, 'minimal', 200_000, 0)).toBeNull();
+  });
+
+  it('wählt den Startwert nach der Grafikkarte', () => {
+    expect(levelForGpu('ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('medium');
+    expect(levelForGpu('ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('low');
+    expect(levelForGpu('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('low');
+    expect(levelForGpu('ANGLE (Intel, Intel(R) Arc(TM) A750 Graphics (0x000056A1) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('medium');
+    expect(levelForGpu('ANGLE (AMD, AMD Radeon(TM) Vega 8 Graphics (0x000015D8) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('low');
+    expect(levelForGpu('ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('medium');
+    expect(levelForGpu('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')).toBe('minimal');
+    expect(levelForGpu('')).toBe('medium');
   });
 });

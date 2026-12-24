@@ -1,18 +1,33 @@
+import { DEMO, WEB } from './edition';
+import { desktop } from './desktop';
+import { attachDesktop } from './web/desktopPortal';
+import { forgetMatch, rememberMatch } from './net/resume';
+import { portal } from './web/portal';
 import * as THREE from 'three';
 import { forDifficulty } from './core/annex';
 import { isDifficulty, type Difficulty } from './core/difficulty';
-import { ALL_HEISTS, applyDebrief, buildLoadout, crewFor, deserialize, heatArrivalPenalty, heistById, isLegacySave, isMissionUnlocked, serialize, type Payout } from './core/campaign';
+import { ALL_HEISTS, MISSIONS, unlockHint, applyDebrief, buildLoadout, crewFor, deserialize, heatArrivalPenalty, heistById, isLegacySave, isMissionUnlocked, serialize, type CampaignState, type Payout } from './core/campaign';
 import { scaleLoot } from './core/economy';
 import { hqPerks, mergePerks } from './core/headquarters';
-import { HeistSession, type HeistEvent } from './core/heist';
+import { HeistSession, type Debrief, type HeistEvent } from './core/heist';
 import { buildOf } from './core/arsenal';
 import { plainBuild, weaponById, type WeaponId } from './core/weapons';
 import { Guide } from './core/guide';
-import { gainXp, lentShare, xpLines, type LevelGain } from './core/level';
+import { gainXp, lentShare, xpLines, type LevelGain, type XpLine } from './core/level';
+import { ACHIEVEMENT_XP, collectAchievements, type Achievement } from './core/achievements';
+import { STORY, StoryRadio } from './core/story';
+import { warmVoices } from './audio/calls';
+import { bookSpecial, SPECIAL_LABEL, specialFor, type Special, type SpecialKind, type SpecialResult } from './core/specials';
 import { hashSeed } from './core/math';
 import { isHeistMode, TIME_LIMIT, type HeistMode } from './core/modes';
 import { resolveVariants } from './core/variants';
+import { applyLiving } from './core/living';
 import type { MissionDefinition } from './core/mission';
+import { getKoopPlayerName } from './render/models/operative';
+import { padContext, startGamepad } from './input/gamepad';
+import { whenPlaying } from './input/keys';
+import { releasePointer } from './input/pointer';
+import { beginFirstRun, endFirstRun, FIRST_MISSION, firstRunActive, firstRunCard } from './ui/firstRun';
 import { parseTestWeaponsParam } from './render/models/weaponBuildLookup';
 import { GREYBOX_MISSION } from './levels/greybox';
 import { KONVOI_MISSION } from './levels/konvoi';
@@ -34,7 +49,7 @@ import { STADTBANK_MISSION } from './levels/stadtbank';
 import { DEPOT_MISSION } from './levels/depot';
 import { HOTEL_MISSION } from './levels/hotel';
 import { PROBELAUF_MISSION } from './levels/probelauf';
-import { dailySeed, dateKey } from './core/daily';
+import { dailySeed, dateKey, isDateKey } from './core/daily';
 import { loadSettings, sanitizeSettings, serializeSettings, SETTINGS_KEY, type Settings } from './core/settings';
 import { Physics } from './render/physics';
 import { GuidePath } from './render/guidePath';
@@ -43,6 +58,7 @@ import { askForHelp, helpAsked } from './ui/helpAsk';
 import { getUserSettings, onUserSettingsChange, updateUserSettings } from './ui/settings';
 import { clickToPlay } from './ui/clickToPlay';
 import { PlayerController } from './render/player';
+import { pixelRatio } from './render/quality';
 import { GreyboxScene } from './render/scene';
 import { loader, nextPaint } from './ui/loader';
 import { watchUiSounds } from './audio/uiSounds';
@@ -56,16 +72,17 @@ import { Hud } from './ui/hud';
 import { operativeStart } from './core/operative';
 import { isSwingVault, LEAF_CLEAR, withVaultLeaves } from './core/vaultLeaf';
 import { liveLineOfSight } from './core/stealthbot';
-import { KoopConnection } from './net/client';
+import { KoopConnection, playerId } from './net/client';
+import { PLAYER_NAME_KEY } from './ui/mainMenu';
 import { adminPanelOpen, openAdminPanel } from './ui/adminPanel';
 import { PlanStore } from './planStore';
 import { PlanMarkers } from './render/planMarkers';
 import { openPlanBoard, planBoardOpen } from './ui/planboard';
 import { PlanHud } from './ui/planHud';
-import { watchKoopGate } from './ui/koopGate';
+import { unreachable, watchKoopGate } from './ui/koopGate';
 import { showKoopHq } from './koopHq';
 import { contributionFrom, koopArrivalPenalty, koopLoadout, withBasics, koopSettlement } from './core/koopcampaign';
-import { LockstepClient, type MatchConfig } from './net/lockstep';
+import { LockstepClient, type MatchConfig, type ServerMessage } from './net/lockstep';
 import { getA55DecorColliders } from './render/models/missionDecorA55';
 
 /** Laufende Koop-Partie (docs/koop_bauplan.md, K5). */
@@ -74,6 +91,7 @@ interface KoopMatch {
   config: MatchConfig;
   index: number;
   plans: PlanStore;
+  lockstep: LockstepClient;
 }
 
 const SAVE_KEY = 'vaultprotocol.campaign';
@@ -86,7 +104,13 @@ const DAILY_KEY = 'vaultprotocol.daily';
 /** Start aus dem Schnellstart (Modus, Leihausrüstung) für den laufenden Einsatz. */
 const QUICK_KEY = 'vaultprotocol.quickStart';
 /** Spielbare Missionsdefinitionen nach Kampagnen-ID. */
-const MISSION_DEFS: Record<string, MissionDefinition> = Object.fromEntries(Object.entries({
+const MISSION_DEFS: Record<string, MissionDefinition> = Object.fromEntries(Object.entries(DEMO ? {
+  // Die übrigen Karten fallen beim Bauen der Demo ganz heraus (dieselbe Auswahl wie `DEMO_HEISTS`)
+  [GREYBOX_MISSION.id]: GREYBOX_MISSION,
+  [PROBELAUF_MISSION.id]: PROBELAUF_MISSION,
+  [TANKSTELLE_MISSION.id]: TANKSTELLE_MISSION,
+  [JUWELIER_MISSION.id]: JUWELIER_MISSION,
+} : {
   [GREYBOX_MISSION.id]: GREYBOX_MISSION,
   [KONVOI_MISSION.id]: KONVOI_MISSION,
   [KRONBERG_MISSION.id]: KRONBERG_MISSION,
@@ -114,17 +138,25 @@ const MISSION_DEFS: Record<string, MissionDefinition> = Object.fromEntries(Objec
  * Ein frischer Seitenaufbau pro Einsatz hält Szene, Physik und Session sauber getrennt.
  */
 function boot(): void {
+  if (desktop) attachDesktop(desktop, koopNotice);
   backupLegacySave();
   watchUiSounds();
   const params = new URLSearchParams(location.search);
   const testMode = params.has('test');
   const active = sessionStorage.getItem(ACTIVE_MISSION_KEY);
-  if (params.has('koop')) {
+  if (WEB) {
+    portal.onMute = (off) => heistAudio.hush(off);
+    heistAudio.hush(portal.muted);
+  }
+  if (params.has('koop') && !WEB) {
     void startKoop().catch(fail);
   } else if (testMode && !params.has('hq')) {
     // ?test&mission=m02-konvoi startet eine andere Mission direkt
     const wanted = params.get('mission');
     void start(wanted && MISSION_DEFS[wanted] ? wanted : GREYBOX_MISSION.id, true).catch(fail);
+  } else if (!testMode && !active && beginFirstRun()) {
+    sessionStorage.setItem(ACTIVE_MISSION_KEY, FIRST_MISSION);
+    void start(FIRST_MISSION, false).catch(fail);
   } else if (active && MISSION_DEFS[active]) {
     void start(active, false).catch(fail);
   } else {
@@ -166,6 +198,8 @@ interface QuickStart {
   lent?: boolean;
   /** Im Schnellstart gewählte Waffen. */
   guns?: WeaponId[];
+  /** Überfall des Tages oder der Woche: alles Übrige ergibt sich daraus. */
+  special?: { kind: SpecialKind; key: string };
 }
 
 function readQuickStart(): QuickStart | null {
@@ -180,8 +214,22 @@ function readQuickStart(): QuickStart | null {
 async function startKoop(): Promise<void> {
   const conn = new KoopConnection(KoopConnection.defaultUrl());
   watchKoopGate(conn);
-  await conn.opened();
-  const match = conn.nextMatch(); // vor dem Laden der Szene anmelden, der Start kann sofort kommen
+  try {
+    await conn.opened();
+  } catch (e) {
+    if (!KoopConnection.remote) throw e;
+    return unreachable();
+  }
+  // Mit Kennung melden: Läuft der eigene Einsatz noch, geht es ohne Umweg über die Lobby zurück auf den alten Platz
+  conn.send({ t: 'hello', name: localStorage.getItem(PLAYER_NAME_KEY)?.trim() ?? '', playerId: playerId() });
+  // Vor dem Laden der Szene anmelden: Start und Verlauf können sofort kommen. Ab dann schreibt der Lockstep alles mit,
+  // auch wenn auf schnelleren Rechnern der Einsatz schon läuft, während hier noch geladen wird.
+  const match = conn.nextMatch((m) => {
+    const lockstep = new LockstepClient(m.index, m.config);
+    conn.on((x) => lockstep.receive(x));
+    conn.resumeFrom = () => lockstep.tick;
+    return { config: m.config, index: m.index, lockstep };
+  });
   // Eigene Ausrüstung aus dem Spielstand in die Crew einbringen (Koop-Kampagne, C61) – mit Passwort erst nach dem Einlass
   const sendLoadout = () => conn.send({ t: 'loadout', contribution: contributionFrom(deserialize(localStorage.getItem(SAVE_KEY))) });
   if (conn.lobbyIndex >= 0) sendLoadout();
@@ -195,14 +243,21 @@ async function startKoop(): Promise<void> {
     });
   }
   const plans = new PlanStore(conn, 'm01-lindenhof');
-  const close = await showKoopHq(conn, MISSION_DEFS, SAVE_KEY, plans);
-  const { config, index } = await match;
-  close();
+  // Kurz abwarten, ob der Server einen noch laufenden Einsatz kennt: dann ohne Hauptquartier direkt hinein
+  const early: ServerMessage[] = [];
+  const offEarly = conn.on((m) => early.push(m));
+  const running = await Promise.race([match, new Promise<null>((r) => setTimeout(() => r(null), KoopConnection.remote ? 1200 : 350))]);
+  const close = running ? null : await showKoopHq(conn, MISSION_DEFS, SAVE_KEY, plans, early);
+  offEarly();
+  const { config, index, lockstep } = await match;
+  close?.();
   if (!MISSION_DEFS[config.missionId]) throw new Error(`Unbekannte Mission ${config.missionId}`);
-  await start(config.missionId, false, { conn, config, index, plans });
+  await start(config.missionId, false, { conn, config, index, plans, lockstep });
 }
 
 async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Promise<void> {
+  const first = !testMode && !koop && missionId === FIRST_MISSION && firstRunActive();
+  if (!first && !testMode) endFirstRun();
   loader.begin(MISSION_DEFS[missionId].name);
   await loader.fonts(); // Schilder im Spiel benutzen dieselbe Schrift
   loader.progress(0.08);
@@ -216,25 +271,31 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
     ? (new URLSearchParams(location.search).has('daily') ? dateKey(new Date()) : undefined)
     : (sessionStorage.getItem(DAILY_KEY) ?? undefined);
   const quick = koop || testMode ? null : readQuickStart();
-  const wantedMode = koop ? koop.config.mode : testMode ? new URLSearchParams(location.search).get('mode') : quick?.mode;
+  const wish = quick?.special;
+  const found = wish && (wish.kind === 'tag' || wish.kind === 'woche') && isDateKey(wish.key) ? specialFor(wish.kind, wish.key) : null;
+  const special: Special | null = found?.missionId === missionId ? found : null;
+  const wantedMode = koop ? koop.config.mode : testMode ? new URLSearchParams(location.search).get('mode') : (special?.mode ?? quick?.mode);
   const mode: HeistMode = isHeistMode(wantedMode) ? wantedMode : 'klassisch';
-  const modeOptions = { handSlot: true, contracts: true, mode, timeLimit: TIME_LIMIT[heistById(missionId)?.cls ?? 'mittel'] };
+  const modeOptions = { handSlot: true, sparing: WEB, contracts: true, mode, timeLimit: TIME_LIMIT[heistById(missionId)?.cls ?? 'mittel'] };
   /** Leihausrüstung: noch nicht freigeschaltet, der Einsatz zählt nicht. */
-  const lent = !!quick?.lent;
+  const lent = !!quick?.lent || !!special;
   const seed = koop ? koop.config.seed
+    : special ? special.seed
     : seedParam !== null ? Number(seedParam) >>> 0
     : dailyDate ? dailySeed(dailyDate, missionId)
     : testMode ? hashSeed(missionId) : (Math.random() * 2 ** 32) >>> 0;
   // ?test ohne ?seed/?daily: festes Grundlayout (Browser-Skripte verlassen sich auf die Standard-Fundorte)
   const savedDifficulty = (): string => deserialize(localStorage.getItem(SAVE_KEY)).difficulty;
-  const wantedDifficulty = koop ? (koop.config.difficulty ?? null) : testMode ? difficultyParam : savedDifficulty();
+  const wantedDifficulty = koop ? (koop.config.difficulty ?? null) : testMode ? difficultyParam : (special?.difficulty ?? savedDifficulty());
   const difficulty: Difficulty = isDifficulty(wantedDifficulty) ? wantedDifficulty : 'normal';
   const definition = forDifficulty(MISSION_DEFS[missionId], difficulty);
-  const mission = withVaultLeaves(koop ? resolveVariants(definition, seed, { shufflePatrolStart: false })
-    : testMode && seedParam === null && !dailyDate ? definition : resolveVariants(definition, seed, { shufflePatrolStart: !!dailyDate }));
+  // Der geführte erste Überfall läuft immer gleich ab
+  const plain = first || (testMode && seedParam === null && !dailyDate);
+  const mission = withVaultLeaves(plain ? definition : applyLiving(resolveVariants(definition, seed), seed));
   const canvas = document.getElementById('game') as HTMLCanvasElement;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // Geglättet wird in der Nachbearbeitung (BloomPipeline): Auf der Leinwand selbst kostet es nur Leistung
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight);
   // Die Prüfung jedes Shaders hält das Bild an; sie hilft nur beim Entwickeln
   renderer.debug.checkShaderErrors = false;
@@ -267,6 +328,9 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
     settings = sanitizeSettings(next);
     player.sensitivity = settings.mouseSensitivity;
     player.invertY = settings.invertY;
+    player.shake = settings.shake;
+    world.recoilScale = 0.3 + 0.7 * settings.shake;
+    padContext.sensitivity = settings.padSensitivity / settings.mouseSensitivity;
     player.baseFov = settings.fov;
     camera.fov = settings.fov;
     camera.updateProjectionMatrix();
@@ -276,6 +340,11 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
     applySettings((e as CustomEvent<Settings>).detail);
     localStorage.setItem(SETTINGS_KEY, serializeSettings(settings));
   });
+  startGamepad();
+  whenPlaying(() => player.locked);
+  /** Steht man gerade vor etwas Benutzbarem (für den Controller: X benutzt, sonst lädt es nach)? */
+  let usable = false;
+  padContext.canUse = () => usable;
   player.yaw = Math.PI; // Blick nach Norden auf den Hinterausgang
   player.forceActive = testMode;
 
@@ -291,6 +360,8 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
   // Koop: alle Rechner müssen exakt gleich rechnen → Sichtlinien aus den Missionsblöcken statt aus der Physik
   // Koop-Ausrüstung: alle Beiträge zusammen (fehlen sie, die Test-Ausrüstung der Mission)
   const crewGear = koop && koop.config.contributions?.length ? koopLoadout(koop.config.contributions, mission.id) : null;
+  // Für alle gleich: weder eigene Waffen noch Vorteile aus Kleidung, Hauptquartier oder Fahndungsdruck
+  if (special) Object.assign(loadout, { items: [...new Set([...(mission.loadout ?? []), ...(heistById(mission.id)?.requiresItems ?? []), 'jammer', 'zipties'])], zipties: 4, weapons: special.guns.map(plainBuild) });
   const testBuilds = testMode ? parseTestWeaponsParam() : null;
   const session: HeistSession = koop
     ? new HeistSession(mission, liveLineOfSight(mission.blocks, () => session), undefined, {
@@ -304,20 +375,39 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
     undefined,
     testMode
       ? { seed, ...modeOptions, difficulty: isDifficulty(difficultyParam) ? difficultyParam : 'normal', crew: new URLSearchParams(location.search).has('crew') ? 'Mara' : undefined, weapons: testBuilds ? [testBuilds] : undefined }
+      : special
+      ? { seed, ...modeOptions, loadout: loadout.items, zipties: loadout.zipties, weapons: [loadout.weapons ?? []], difficulty: special.difficulty, crew: crewFor(mission.id) ?? undefined }
       : { seed, ...modeOptions, loadout: loadout.items, zipties: loadout.zipties, weapons: [loadout.weapons ?? []], gear: [gearOf(campaign.character.fit)], perks: hqPerks(campaign.hq), policeArrivalPenalty: heatArrivalPenalty(campaign), difficulty: campaign.difficulty, crew: crewFor(mission.id, campaign) ?? undefined },
   );
   if (koop) session.viewIndex = koop.index;
-  const lockstep = koop ? new LockstepClient(koop.index, koop.config) : null;
+  const lockstep = koop?.lockstep ?? null;
   if (koop && lockstep) {
+    koop.conn.onTrouble = (state) => koopNotice(state === 'lost' ? 'Verbindung weg. Neuer Versuch läuft …' : 'Wieder verbunden.', state === 'lost');
     koop.conn.on((m) => {
-      lockstep.receive(m);
+      if (m.t === 'returned' && m.index !== koop.index) koopNotice(`${getKoopPlayerName(m.index)} ist wieder dabei.`);
       if (m.t === 'desync') koopNotice(`Desync bei Tick ${m.tick} – die Rechner laufen auseinander. Bitte neu starten.`);
-      if (m.t === 'left') koopNotice(m.index < 0 ? 'Verbindung zum Koop-Server verloren.' : `Spieler ${m.index + 1} hat die Partie verlassen.`);
+      if (m.t === 'left' && (m.index >= 0 || !ended())) koopNotice(m.index < 0 ? 'Verbindung verloren. Du spielst allein weiter.' : `${getKoopPlayerName(m.index)} hat die Partie verlassen.`);
     });
   }
   let payout: Payout | null = null;
   let gain: LevelGain | null = null;
   let koopSettled = false;
+  let fresh: Achievement[] = [];
+  let specialResult: SpecialResult | null = null;
+  /** Punkte, Stufen und Erfolge buchen (für jede Art Einsatz gleich). */
+  const reward = (state: CampaignState, result: Debrief, extra: XpLine[] = []): void => {
+    const facts = { s: state, d: result, players: session.operatives.length, contracts: session.contracts?.done ?? 0 };
+    fresh = collectAchievements(facts);
+    const lines = [...xpLines(result, facts.contracts), ...extra];
+    if (fresh.length) lines.push({ label: fresh.length === 1 ? 'Erfolg' : `${fresh.length} Erfolge`, xp: fresh.length * ACHIEVEMENT_XP });
+    gain = gainXp(state, lines);
+    // Erfolge, die erst die neue Stufe auslöst
+    const late = collectAchievements({ s: state });
+    state.xp += late.length * ACHIEVEMENT_XP;
+    fresh.push(...late);
+    desktop?.achieve(state.achievements);
+    setTimeout(() => portal.keep()); // sobald der Aufrufer gespeichert hat
+  };
   /** Spielstand, den das Debriefing anzeigt (im Koop der frisch gebuchte). */
   let shownCampaign = campaign;
   /** Einsatz-Ende genau einmal in der Kampagne verbuchen. */
@@ -339,7 +429,7 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
       );
       const mine = deserialize(localStorage.getItem(SAVE_KEY));
       payout = applyDebrief(mine, debrief, { ...usage, mode, playedOn: dateKey(new Date()) });
-      gain = gainXp(mine, xpLines(debrief, session.contracts?.done ?? 0));
+      reward(mine, debrief);
       localStorage.setItem(SAVE_KEY, serialize(mine));
       // Debriefing im HUD liest Kampagne/Auszahlung über __vault
       shownCampaign = mine;
@@ -349,28 +439,55 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
     const result = session.debrief();
     if (lent) {
       // Leihausrüstung: kleiner Anteil, keine Rekorde, kein Fahndungsdruck
+      const extra: XpLine[] = [];
+      if (special) {
+        specialResult = bookSpecial(campaign.specials, special, result);
+        campaign.balance += specialResult.cash;
+        if (specialResult.xp) extra.push({ label: SPECIAL_LABEL[special.kind], xp: specialResult.xp });
+      }
       campaign.balance += lentShare(result.loot);
-      gain = gainXp(campaign, xpLines(result, session.contracts?.done ?? 0));
+      reward(campaign, result, extra);
       if (!testMode) localStorage.setItem(SAVE_KEY, serialize(campaign));
       return;
     }
     payout = applyDebrief(campaign, result, { ziptiesUsed: session.ziptiesUsed(), empUsed: session.empUsed, thermiteUsed: session.thermiteUsed, dailyDate, mode, playedOn: dateKey(new Date()) });
-    gain = gainXp(campaign, xpLines(result, session.contracts?.done ?? 0));
+    reward(campaign, result);
     if (!testMode) localStorage.setItem(SAVE_KEY, serialize(campaign));
   };
   const ended = (): boolean => session.status === 'escaped' || session.status === 'failed';
+  if (koop) {
+    // Für „Zurück ins Spiel“ nach einem Absturz. Als Gastgeber nur, solange derselbe Server noch läuft
+    const run = koop.index === 0 ? desktop?.run : '';
+    if (run !== undefined) {
+      const note = () => (ended() ? forgetMatch(localStorage) : rememberMatch(localStorage, location.search, missionId, Date.now(), run));
+      note();
+      const beat = setInterval(() => {
+        note();
+        if (ended()) clearInterval(beat);
+      }, 5000);
+    }
+  }
 
   world.bindSession(session, camera);
   world.onFoley = (k, id) => heistAudio.weaponFoley(k, id);
   const hud = new Hud(document.getElementById('hud')!, () => player.requestLock());
+  // Geschichte: nur in der Kampagne und nur, solange der Einsatz noch nicht geschafft ist
+  const tale = STORY[mission.id];
+  if (tale && !lent && (testMode ? new URLSearchParams(location.search).has('story') : !campaign.missions[mission.id]?.completed)) {
+    hud.story = { radio: new StoryRadio(tale), outro: tale.outro };
+    warmVoices();
+  }
+  /** Zwischen zwei Einsätzen darf CrazyGames Werbung zeigen, sonst nirgends. */
+  const between = (): Promise<void> => (WEB && ended() ? portal.ad() : Promise.resolve());
   const leave = () => {
+    endFirstRun();
     sessionStorage.removeItem(ACTIVE_MISSION_KEY);
     sessionStorage.removeItem(DAILY_KEY);
     sessionStorage.removeItem(QUICK_KEY);
-    void loader.leave('Vault\nProtocol', () => {
+    void between().then(() => loader.leave('Vault\nProtocol', () => {
       if (koop) location.href = location.pathname;
       else location.reload();
-    });
+    }));
   };
   hud.setOnReturnToHideout(leave);
   if (!koop) {
@@ -379,16 +496,23 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
     const cls = heistById(mission.id)?.cls;
     const at = ALL_HEISTS.findIndex((m) => m.id === mission.id);
     const following = [...all.filter((m) => ALL_HEISTS.indexOf(m) > at), ...all.filter((m) => ALL_HEISTS.indexOf(m) < at)];
-    const next = quick ? following.find((m) => m.cls === cls) : following.find((m) => isMissionUnlocked(campaign, m.id) && !campaign.missions[m.id]?.completed);
-    if (next) hud.nextMission = { name: next.name, start: () => {
+    const open = (m: { id: string }): boolean => isMissionUnlocked(campaign, m.id) && !campaign.missions[m.id]?.completed;
+    hud.nextMission = () => {
+      if (special) return null;
+      const story = MISSIONS.find((m) => MISSION_DEFS[m.id] && !campaign.missions[m.id]?.completed);
+      // Fehlt für die nächste Mission nur Werkzeug, geht es erst ins Hauptquartier zum Einkaufen
+      if (!quick && story && mission.id.startsWith('m') && !open(story)) return { name: story.name, hint: unlockHint(campaign, story.id) ?? '' };
+      const next = quick ? following.find((m) => m.cls === cls) : mission.id.startsWith('m') && story ? story : following.find(open);
+      return next ? { name: next.name, start: () => {
       sessionStorage.setItem(ACTIVE_MISSION_KEY, next.id);
       sessionStorage.removeItem(DAILY_KEY);
       if (quick) sessionStorage.setItem(QUICK_KEY, JSON.stringify({ mode, lent: !isMissionUnlocked(campaign, next.id), guns: quick.guns }));
-      void loader.leave(next.name, () => location.reload());
-    } };
+      void between().then(() => loader.leave(next.name, () => location.reload()));
+      } } : null;
+    };
   }
   clickToPlay(player);
-  if (!testMode && !koop && !helpAsked()) void askForHelp().then(() => player.requestLock());
+  if (!testMode && !koop && !first && !helpAsked()) void askForHelp().then(() => player.requestLock());
   player.weaponCount = session.operatives[session.viewIndex].state.weapons.length;
   hud.gadget = () => player.gadget;
   world.gadget = () => player.gadget;
@@ -406,7 +530,7 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
     if (e.code === 'KeyN' && !e.repeat && player.locked && !ended() && !(e.target instanceof HTMLInputElement)) planHud.toggle();
   });
   const missionMenu = new MissionMenu({
-    plan: () => openPlanBoard({ store: plans, missions: MISSION_DEFS, choices: [], routes: planRoutes, onClose: () => undefined }),
+    plan: () => openPlanBoard({ store: plans, missions: { ...MISSION_DEFS, [mission.id]: mission }, choices: [], routes: planRoutes, onClose: () => undefined }),
     mission, koop: !!koop, leave, campaign: koop ? deserialize(localStorage.getItem(SAVE_KEY)) : campaign,
     resume: () => player.requestLock(),
     admin: () => (koop?.conn.admin ? () => void openAdmin() : null),
@@ -418,7 +542,16 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
     missionMenu.setVisible(visible);
     world.setMenuOpen(visible);
   };
-  showMenu(!player.forceActive);
+  if (first) {
+    // Kein Menü beim allerersten Mal: ein Klick, und es geht los
+    missionMenu.markStarted();
+    hud.showStart(false);
+    world.setMenuOpen(true);
+    firstRunCard(mission.name, () => {
+      heistAudio.unlock();
+      player.requestLock();
+    }, leave);
+  } else showMenu(!player.forceActive);
   canvas.addEventListener('click', () => {
     // pointerLocked statt locked: im ?test-Modus ist locked durch forceActive immer true
     if (!player.pointerLocked && !ended()) player.requestLock();
@@ -428,8 +561,13 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
     window.addEventListener('keydown', (e) => {
       if (e.code !== 'KeyP' || e.repeat || adminPanelOpen() || !koop.conn.admin || ended()) return;
       if (e.target instanceof HTMLInputElement) return;
-      document.exitPointerLock();
+      releasePointer();
       openAdmin();
+    });
+  } else {
+    // P: Pause. Esc geht auch, beendet auf Spieleseiten aber zugleich das Vollbild
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyP' && !e.repeat && player.locked && !ended() && !(e.target instanceof HTMLInputElement)) player.pause();
     });
   }
   document.addEventListener('pointerlockchange', () => showMenu(!player.locked && !ended()));
@@ -443,6 +581,14 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
   const revealedMarkers = new Set<string>();
   const clearing = new Map<string, number>();
   const applyFrame = (frame: ReturnType<HeistSession['update']>): void => {
+    applyWorld(frame);
+    usable = frame.focus.kind !== 'none' || !!session.minigame;
+    syncGuide(frame.events);
+    // Erst abrechnen: Vorschlag, Stufe und Erfolge in der Abrechnung brauchen den neuen Stand
+    settle();
+    hud.update(session, frame, player.stance());
+  };
+  const applyWorld = (frame: ReturnType<HeistSession['update']>): void => {
     world.onEvents(frame.events);
     for (const id of frame.spawned) {
       const b = mission.blocks.find((x) => x.id === id);
@@ -469,9 +615,6 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
         world.showMarker(it.id);
       }
     }
-    syncGuide(frame.events);
-    hud.update(session, frame, player.stance());
-    settle();
   };
 
   /** Ein fester Logik-Schritt (1/60 s). */
@@ -487,7 +630,7 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
       // Eigene Eingabe verschicken, dann alle Ticks rechnen, für die alle Eingaben da sind (aufholen nach Rucklern)
       for (const m of lockstep.sendInput(player.frameInput())) koop.conn.send(m);
       // nach einer Pause (verdeckter Tab) schneller aufholen
-      const burst = lockstep.buffered() > 120 ? 40 : 8;
+      const burst = lockstep.stepsDue();
       for (let n = 0; n < burst && lockstep.canStep() && !ended(); n++) {
         const { frame, send } = lockstep.step(session);
         if (send) koop.conn.send(send);
@@ -501,6 +644,7 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
 
   // ── Wegweiser: Schritt zweimal je Sekunde neu bestimmen, Pfeile und Marke in jedem Bild ──
   const guide = mission.tutorial ? null : new Guide(session);
+  if (guide) guide.leaves = () => world.doorLeaves.footprints();
   const guidePath = new GuidePath();
   world.scene.add(guidePath.mesh);
   const coach = new Coach();
@@ -552,7 +696,19 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
   };
 
   let lastDraw = performance.now();
-  const draw = (): void => {
+  /** Kameraplatz vor dem letzten Logik-Schritt: dazwischen liegen auf schnellen Monitoren mehrere Bilder. */
+  const before = camera.position.clone();
+  const settled = new THREE.Vector3();
+  /** `between` = Anteil des nächsten Logik-Schritts, der schon vergangen ist (1 = genau auf dem Schritt). */
+  const draw = (between = 1): void => {
+    settled.copy(camera.position);
+    const turned = camera.rotation.clone();
+    // Ab 1 m ist es ein Sprung an einen anderen Ort, kein Schritt
+    if (between < 1 && before.distanceToSquared(settled) < 1) {
+      camera.position.lerpVectors(before, settled, between);
+      if (player.locked) camera.rotation.set(player.pitch, player.yaw, turned.z);
+    }
+    camera.updateMatrixWorld();
     drawGuide();
     world.syncGuards(session.guards, camera);
     world.syncSession(session, camera);
@@ -561,12 +717,12 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
     planMarkers.update(camera);
     planHud.update(session.operatives.filter((o) => o.alive && !o.gone).map((o) => ({ x: o.pos.x, z: o.pos.z, yaw: o.yaw, index: o.index })));
     // Rückstoß nur für dieses Bild: die Zielrichtung der Steuerung bleibt unberührt
-    const { x, y, z } = camera.rotation;
     const now = performance.now();
     world.applyRecoil(camera, Math.min(0.05, (now - lastDraw) / 1000));
     lastDraw = now;
     renderer.render(world.scene, camera);
-    camera.rotation.set(x, y, z);
+    camera.rotation.copy(turned);
+    camera.position.copy(settled);
   };
 
   // Debug-Zugriff für Browser-Tests (Antigravity/Playwright).
@@ -576,6 +732,13 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
     seed,
     dailyDate,
     lent,
+    special,
+    get specialResult() {
+      return specialResult;
+    },
+    get achievements() {
+      return fresh;
+    },
     camera,
     world,
     get settings() {
@@ -600,6 +763,22 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
 
   await world.prepare(renderer, camera, session, (part) => loader.progress(0.42 + part * 0.55));
   await heistAudio.preload([...new Set([...session.operatives.flatMap((o) => o.state.weapons.map((w) => (w as { id?: string }).id ?? 'k9')), 'k9', 'wespe', 'falke', 'm4a1'])]);
+  if (koop && lockstep?.returning) {
+    // Wiedereinstieg nach Neuladen: den bisherigen Einsatz im Zeitraffer nachrechnen, dann dort weitermachen, wo man stand
+    loader.note('Einsatz wird nachgeholt');
+    let paused = performance.now();
+    while (lockstep.buffered(120) > 100 && !ended()) {
+      for (let n = 0; n < 60 && lockstep.canStep() && !ended(); n++) applyWorld(lockstep.step(session).frame);
+      if (performance.now() - paused > 60) {
+        await nextPaint();
+        paused = performance.now();
+      }
+    }
+    const me = session.operatives[koop.index];
+    player.moveTo({ x: me.pos.x, y: session.nav.groundY(me.pos), z: me.pos.z });
+    player.yaw = me.yaw;
+    physics.step();
+  }
   const clock = new THREE.Clock();
   let acc = 0;
   let hiddenFrames = 0;
@@ -608,13 +787,15 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
     // Logik mit festem Zeitschritt, damit Simulation und Tests deterministisch bleiben
     while (acc >= FIXED) {
       acc -= FIXED;
+      before.copy(camera.position);
       if (!koop && !player.locked && !ended()) continue; // pausiert (im Koop läuft die gemeinsame Partie weiter)
       stepOnce();
     }
+    portal.play(player.locked && !ended());
     if (missionMenu.open && ended()) showMenu(false);
     // Hinter dem Menü bleibt der Ort des Überfalls zu sehen, nach dem Laden nur noch mit jedem dritten Bild
     hiddenFrames = missionMenu.open ? hiddenFrames + 1 : 0;
-    if (hiddenFrames < 20 || hiddenFrames % 3 === 0) draw();
+    if (hiddenFrames < 20 || hiddenFrames % 3 === 0) draw(acc / FIXED);
   });
 
   player.update(0);
@@ -622,16 +803,19 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
   hud.update(session, { focus: { kind: 'none' }, holdRatio: 0, opened: [], spawned: [], events: [] }, player.stance());
 }
 
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 /** Kurzer Hinweis oben im Bild (Koop-Ereignisse). */
-function koopNotice(text: string): void {
+function koopNotice(text: string, stay = false): void {
   let el = document.getElementById('koop-notice');
   if (!el) {
     el = document.createElement('div');
     el.id = 'koop-notice';
-    el.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#141516;color:#ffd400;padding:10px 24px;font:700 22px \'Barlow Condensed\',\'Arial Narrow\',sans-serif;z-index:60';
+    el.style.cssText = 'position:fixed;top:84px;left:50%;transform:translateX(-50%);max-width:90vw;box-sizing:border-box;background:#141516;color:#ffd400;padding:8px 20px;font:700 22px \'Barlow Condensed\',\'Arial Narrow\',sans-serif;z-index:250';
     document.body.appendChild(el);
   }
   el.textContent = text;
+  clearTimeout(noticeTimer);
+  if (!stay) noticeTimer = setTimeout(() => el.remove(), 8000);
 }
 
 

@@ -6,7 +6,7 @@ import { sanitizePerks } from '../core/headquarters';
 import { applyPlan, cleanBoard, cleanOp, type PlanBoard } from '../core/planboard';
 import { sanitizeBuilds } from '../core/weapons';
 import { isPrivateAddress } from './address';
-import { DEFAULT_INPUT_DELAY, TickCollector, type AdminInfo, type ClientMessage, type MatchConfig, type ServerMessage, type SharedHq } from './lockstep';
+import { cleanInput, inputDelayFor, TickCollector, type AdminInfo, type ClientMessage, type MatchConfig, type ServerMessage, type SharedHq } from './lockstep';
 
 /** Höchstzahl Spieler einer Koop-Crew. */
 export const MAX_PLAYERS = 4;
@@ -22,6 +22,12 @@ export interface PeerOrigin {
   address: string;
   /** Verbindung vom PC des Gastgebers selbst: Admin, kein Passwort nötig. */
   local: boolean;
+  /** Über Steam eingeladen: Steam hat geprüft, wer das ist, ein Passwort braucht es nicht. */
+  invited?: boolean;
+  /** Geprüfte Kennung (Steam); zählt dann statt der Angabe des Clients. */
+  playerId?: string;
+  /** Laufzeit hin und zurück in ms, soweit bekannt. */
+  rtt?: () => number;
 }
 
 export interface Ban {
@@ -42,6 +48,8 @@ interface Peer {
   origin: PeerOrigin;
   /** Dauerhafte Spielerkennung aus dem Browser (für Banns). */
   playerId: string | null;
+  /** Ab diesem Tick braucht er beim Wiedereinstieg den Verlauf. */
+  from: number;
   send: (m: ServerMessage) => void;
   /** Verbindung trennen. */
   drop: () => void;
@@ -56,6 +64,10 @@ export class RelayHub {
   private readonly peers: Peer[] = [];
   /** Verbunden, aber noch ohne Passwort. */
   private readonly waiting = new Map<number, Peer>();
+  /** Einsatz läuft und ein Platz ist frei: warten, bis die Kennung zeigt, wem er gehört. */
+  private readonly late = new Map<number, Peer>();
+  /** Wer auf welchem Platz in die laufende Partie gestartet ist. */
+  private seats: (string | null)[] = [];
   private readonly wrong = new Map<string, { count: number; until: number }>();
   private nextId = 1;
   private nextBan = 1;
@@ -114,13 +126,17 @@ export class RelayHub {
         return null;
       }
       // Ohne Passwort bleibt der Server im eigenen Netz, auch wenn der Port im Router offen ist
-      if (!this.password && origin.address && !isPrivateAddress(origin.address)) {
+      if (!this.password && !origin.invited && origin.address && !isPrivateAddress(origin.address)) {
         send({ t: 'removed', reason: 'private' });
         return null;
       }
     }
-    const peer: Peer = { id: this.nextId++, name: '', ready: false, slot: null, origin, playerId: null, send, drop };
-    if (this.password && !origin.local) {
+    const peer: Peer = { id: this.nextId++, name: '', ready: false, slot: null, origin, playerId: null, from: 0, send, drop };
+    if (origin.playerId && this.bans.some((b) => b.playerId === origin.playerId)) {
+      send({ t: 'removed', reason: 'ban' });
+      return null;
+    }
+    if (this.password && !origin.local && !origin.invited) {
       if (this.waiting.size >= MAX_WAITING) {
         send({ t: 'full', reason: 'crew' });
         return null;
@@ -132,7 +148,34 @@ export class RelayHub {
     return this.join(peer) ? peer.id : null;
   }
 
+  /** Freier Platz in der laufenden Partie, der dieser Kennung gehört. -1 = keiner. */
+  private seatOf(playerId: string | null): number {
+    if (!playerId || !this.collector?.canReturn) return -1;
+    return this.seats.findIndex((s, slot) => s === playerId && !this.peers.some((p) => p.slot === slot));
+  }
+
+  /** Zurück in die laufende Partie: gleicher Platz, dazu alles, was inzwischen geschah. */
+  private rejoin(peer: Peer): boolean {
+    const slot = this.seatOf(peer.playerId);
+    if (slot < 0 || !this.collector || !this.config || peer.from > this.collector.next) return false;
+    this.late.delete(peer.id);
+    peer.slot = slot;
+    this.peers.splice(peer.origin.local && !this.peers[0]?.origin.local ? 0 : this.peers.length, 0, peer);
+    peer.send({ t: 'match', config: this.config, index: slot, resume: true });
+    for (const m of this.collector.history(peer.from)) peer.send(m);
+    this.broadcastLobby();
+    return true;
+  }
+
   private join(peer: Peer): boolean {
+    if (this.collector) {
+      if (this.rejoin(peer)) return true;
+      const vacant = this.collector.canReturn && this.seats.some((s, slot) => s && !this.peers.some((p) => p.slot === slot));
+      if (!peer.playerId && vacant && this.late.size < MAX_WAITING) {
+        this.late.set(peer.id, peer);
+        return true;
+      }
+    }
     if (this.peers.length >= MAX_PLAYERS || this.collector) {
       peer.send({ t: 'full', reason: this.collector ? 'match' : 'crew' });
       return false;
@@ -177,7 +220,8 @@ export class RelayHub {
 
   /** Spielerkennung merken. false = gesperrt und hinausgeworfen. */
   private identify(peer: Peer, playerId: unknown): boolean {
-    if (typeof playerId === 'string' && playerId.length >= 8 && playerId.length <= 64) peer.playerId = playerId;
+    if (peer.origin.playerId) peer.playerId = peer.origin.playerId;
+    else if (typeof playerId === 'string' && playerId.length >= 8 && playerId.length <= 64) peer.playerId = playerId;
     if (peer.origin.local || !peer.playerId || !this.bans.some((b) => b.playerId === peer.playerId)) return true;
     peer.send({ t: 'removed', reason: 'ban' });
     this.close(peer.id);
@@ -186,10 +230,24 @@ export class RelayHub {
   }
 
   message(id: number, m: ClientMessage): void {
+    const late = this.late.get(id);
+    if (late) {
+      if (m.t !== 'hello') return;
+      late.name = String(m.name).trim().slice(0, 20);
+      late.from = cleanTick(m.from);
+      if (!this.identify(late, m.playerId)) return;
+      this.late.delete(id);
+      late.playerId ??= '-';
+      if (!this.join(late)) late.drop();
+      return;
+    }
     const guest = this.waiting.get(id);
     if (guest) {
       if (m.t === 'auth') this.authenticate(guest, m.password, m.playerId);
-      else if (m.t === 'hello') guest.name = String(m.name).slice(0, 20);
+      else if (m.t === 'hello') {
+        guest.name = String(m.name).slice(0, 20);
+        guest.from = cleanTick(m.from);
+      }
       return; // ohne Passwort zählt sonst nichts
     }
     const peer = this.peers.find((p) => p.id === id);
@@ -234,7 +292,12 @@ export class RelayHub {
       if (this.peers[0] === peer && this.collector) this.endMatch();
     } else if (m.t === 'input') {
       if (!this.collector || peer.slot === null) return;
-      this.broadcast(this.collector.add(peer.slot, m.tick, m.input, this.now()));
+      const input = cleanInput(m.input);
+      if (input) this.broadcast(this.collector.add(peer.slot, m.tick, input, this.now()));
+    } else if (m.t === 'back') {
+      if (!this.collector || peer.slot === null || !this.collector.gone.has(peer.slot)) return;
+      this.collector.back(peer.slot);
+      this.broadcast([{ t: 'returned', index: peer.slot }]);
     } else if (m.t === 'checksum') {
       if (!this.collector || peer.slot === null) return;
       const d = this.collector.checksum(peer.slot, m.tick, m.sum);
@@ -273,7 +336,7 @@ export class RelayHub {
   }
 
   close(id: number): void {
-    if (this.waiting.delete(id)) return;
+    if (this.waiting.delete(id) || this.late.delete(id)) return;
     const i = this.peers.findIndex((p) => p.id === id);
     if (i < 0) return;
     const [peer] = this.peers.splice(i, 1);
@@ -286,8 +349,17 @@ export class RelayHub {
       this.config = null;
       this.hq = null;
       this.board = null;
+      this.admitLate();
     }
     this.broadcastLobby();
+  }
+
+  /** Einsatz vorbei: Wer noch wartet, kommt in die Lobby. */
+  private admitLate(): void {
+    for (const [id, peer] of [...this.late]) {
+      this.late.delete(id);
+      if (!this.join(peer)) peer.drop();
+    }
   }
 
   /** Partie beenden (z. B. Mission vorbei) – zurück in die Lobby. */
@@ -298,7 +370,13 @@ export class RelayHub {
       p.slot = null;
       p.ready = false;
     }
+    this.admitLate();
     this.broadcastLobby();
+  }
+
+  /** Sitzt jemand in der Lobby oder im Einsatz? */
+  get occupied(): number {
+    return this.peers.length;
   }
 
   get inMatch(): boolean {
@@ -313,11 +391,12 @@ export class RelayHub {
       difficulty: m.difficulty,
       mode: typeof m.mode === 'string' ? m.mode : undefined,
       crew: m.crew,
-      inputDelay: DEFAULT_INPUT_DELAY,
+      inputDelay: inputDelayFor(Math.max(0, ...this.peers.map((p) => p.origin.rtt?.() ?? 0))),
       contributions: this.peers.map((p) => p.contribution ?? { items: [], zipties: 0, heat: 0 }),
     };
     this.config = config;
     this.collector = new TickCollector(config.players);
+    this.seats = this.peers.map((p) => p.playerId);
     this.peers.forEach((p, slot) => {
       p.slot = slot;
       p.send({ t: 'match', config, index: slot });
@@ -340,6 +419,8 @@ export class RelayHub {
     this.peers.forEach((p, you) => p.send({ t: 'lobby', players, host: 0, you, ...(p.origin.local ? { admin } : {}) }));
   }
 }
+
+const cleanTick = (n: unknown): number => (Number.isInteger(n) && (n as number) > 0 ? (n as number) : 0);
 
 /** Nur bekannte Felder mit vernünftigen Werten übernehmen (Daten kommen von anderen Rechnern). */
 function sanitizeContribution(c: unknown): KoopContribution {

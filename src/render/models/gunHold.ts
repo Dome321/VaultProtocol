@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WEB } from '../../edition';
 import { boxModel } from './boxModel';
 
 /** Dienstwaffe für Wachen und Polizei: Lauf nach +z, Ursprung am Griff, in Koordinaten des Oberkörpers gehalten. */
@@ -21,11 +22,24 @@ const geos = {
 };
 const gunMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.42, metalness: 0.45 });
 
+/** Energiezelle der Betäubungswaffen (Web-Fassung). */
+const cellGeo = new THREE.BoxGeometry(1, 1, 1);
+const cellMat = new THREE.MeshBasicMaterial({ color: 0x5fdcff });
+
 export function createServiceGun(long: boolean): ServiceGun {
   const group = new THREE.Group();
   const mesh = new THREE.Mesh(long ? geos.rifle : geos.pistol, gunMat);
   mesh.castShadow = true;
   group.add(mesh);
+  if (WEB) {
+    const cell = new THREE.Mesh(cellGeo, cellMat);
+    cell.position.set(0, 0.055, long ? 0.31 : 0.09);
+    cell.scale.set(long ? 0.052 : 0.036, 0.012, long ? 0.18 : 0.11);
+    const ring = new THREE.Mesh(cellGeo, cellMat);
+    ring.position.set(0, 0.055, long ? 0.6 : 0.165);
+    ring.scale.set(long ? 0.036 : 0.036, long ? 0.036 : 0.04, 0.012);
+    group.add(cell, ring);
+  }
   group.userData.noBatch = true;
   return { group, long, muzzle: new THREE.Vector3(0, 0.055, long ? 0.62 : 0.18), support: long ? new THREE.Vector3(0, 0.01, 0.31) : new THREE.Vector3(0.035, -0.02, 0.01) };
 }

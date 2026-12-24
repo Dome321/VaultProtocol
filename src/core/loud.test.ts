@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { GREYBOX_MISSION } from '../levels/greybox';
-import { PISTOL, PlayerState, rayCylinder, resolveShot, withSilencer } from './combat';
+import { isHeadshot, PISTOL, PlayerState, rayCylinder, resolveShot, withSilencer } from './combat';
 import { HeistSession, type PlayerFrameInput } from './heist';
 import { Rng, normalize, sub, vec3, type Vec3 } from './math';
 import type { Block, MissionDefinition } from './mission';
 import { NavGrid } from './navgrid';
-import { PoliceDirector } from './police';
+import { PoliceDirector, recover, STAGGER } from './police';
+import { plainBuild, type WeaponBuild } from './weapons';
 
 const DT = 1 / 60;
 
@@ -163,6 +164,23 @@ describe('Polizei-Eskalation', () => {
     expect(s.police.stage).toBe(3);
     expect(s.debrief().civiliansKilled).toBe(1);
   });
+
+  it('Betäubungswaffen (Web-Fassung): Schuss, Schlag und Explosion lassen Unbeteiligte unversehrt', () => {
+    const shoot = (sparing: boolean, weapon: WeaponBuild): HeistSession => {
+      const s = new HeistSession({ ...GREYBOX_MISSION, guards: [] }, geometricLos(GREYBOX_MISSION.blocks), undefined, { sparing, weapons: [[weapon]] });
+      const c = s.civilians.find((x) => x.id === 'Reinigungskraft')!;
+      const from = vec3(c.pos.x - 1.2, 1, c.pos.z);
+      s.update(DT, input(from, vec3(c.pos.x, 0.9, c.pos.z), { firing: true, eyePos: from }));
+      return s;
+    };
+    const builds: WeaponBuild[] = [plainBuild('k9'), plainBuild('machete'), { ...plainBuild('hammer'), mutated: true }, { ...plainBuild('m82'), mutated: true }];
+    for (const b of builds) {
+      expect(shoot(false, b).civiliansKilled, b.id).toBeGreaterThan(0);
+      const s = shoot(true, b);
+      expect(s.civiliansKilled, b.id).toBe(0);
+      expect(s.civilians.every((c) => c.state !== 'down'), b.id).toBe(true);
+    }
+  });
 });
 
 describe('Trupp-Taktik', () => {
@@ -228,6 +246,29 @@ describe('Trupp-Taktik', () => {
     u.mover.facing = vec3(0, 0, -1); // schaut zum Spieler
     expect(d.damageUnit(u.id, 50, vec3(u.pos.x, 1.5, u.pos.z - 5))).toBe('blocked');
     expect(d.damageUnit(u.id, 50, vec3(u.pos.x + 5, 1.5, u.pos.z))).toBe('hit');
+  });
+
+  it('Getroffene Einheiten taumeln kurz, lassen sich aber nicht festnageln', () => {
+    const nav = NavGrid.fromMission(arena());
+    const d = new PoliceDirector([vec3(0, 0, 5)], (a, b) => nav.findPath(a, b));
+    d.start(player);
+    (d as unknown as { spawn(r: string, t: string, i: number): void }).spawn('swat', 'assault', 0);
+    const u = d.units[0];
+    const from = vec3(u.pos.x, 1.5, u.pos.z - 5);
+    d.damageUnit(u.id, 5, from);
+    expect(u.stagger).toBeCloseTo(STAGGER);
+    recover(u, STAGGER);
+    d.damageUnit(u.id, 5, from);
+    expect(u.stagger).toBe(0);
+    recover(u, 1);
+    d.damageUnit(u.id, 5, from, true);
+    expect(u.stagger).toBeCloseTo(STAGGER * 2);
+  });
+
+  it('Kopftreffer: nur das oberste Stück des Körpers zählt', () => {
+    const t = { id: 'a', kind: 'police' as const, pos: vec3(0, 0, 5), radius: 0.4, height: 1.85 };
+    expect(isHeadshot(vec3(0, 1.7, 5), t)).toBe(true);
+    expect(isHeadshot(vec3(0, 1.4, 5), t)).toBe(false);
   });
 
   it('Blendgranate holt versteckte Spieler heraus', () => {

@@ -17,6 +17,8 @@
 #plan-board .pb-mission select { padding: 0 14px; font-size: 25px; font-weight: 800; }
 #plan-board .pb-mission button { margin-left: 6px; padding: 0 20px; font-size: 22px; background: #ffd400; color: #141516; }
 #plan-board .pb-mission button:hover { background: #fff; }
+.pb-layers button::first-letter, .pb-signs span::first-letter { text-transform: uppercase; }
+.pb-signs span { display: block; }
 .pb-layers { display: flex; margin-left: auto; gap: 4px; padding: 11px 0; }
 #plan-board .pb-layers button { padding: 0 14px; }
 #plan-board .pb-close { padding: 0 32px; font-size: 24px; background: #5a5d61; }

@@ -1,4 +1,5 @@
 import { heistAudio } from './audio/sound';
+import { desktop } from './desktop';
 import { deserialize, ALL_HEISTS } from './core/campaign';
 import { DEFAULT_FIT } from './core/character';
 import { MODES, type HeistMode } from './core/modes';
@@ -10,7 +11,7 @@ import { aimItem } from './core/hqbuild';
 import { addRoom, showWeapons } from './hqRoom';
 import { isLoopback } from './net/address';
 import { GameSearch } from './net/gamesearch';
-import { playerId, type KoopConnection, type LobbyPlayer } from './net/client';
+import { playerId, KoopConnection, type LobbyPlayer } from './net/client';
 import type { ServerMessage } from './net/lockstep';
 import type { PlanStore } from './planStore';
 import { HqCrew } from './render/hqCrew';
@@ -27,17 +28,18 @@ import { loader, nextPaint } from './ui/loader';
 import { cash, esc, Menu, type MenuEntry, type MenuPage } from './ui/menu';
 import { createSettings, gameEntries, missionBrief, PLAYER_NAME_KEY } from './ui/mainMenu';
 import { getUserSettings, onUserSettingsChange } from './ui/settings';
+import { releasePointer } from './input/pointer';
+import { padContext, startGamepad } from './input/gamepad';
+import { shownKey, whenPlaying } from './input/keys';
 
 /** Koop-Lobby: die Crew steht im Hauptquartier des Gastgebers, kann sich umsehen und startet von dort den Einsatz. */
-export async function showKoopHq(conn: KoopConnection, missions: Record<string, MissionDefinition>, saveKey: string, plans: PlanStore): Promise<() => void> {
+export async function showKoopHq(conn: KoopConnection, missions: Record<string, MissionDefinition>, saveKey: string, plans: PlanStore, early: readonly ServerMessage[]): Promise<() => void> {
   loader.begin('Koop');
   await loader.fonts();
   loader.progress(0.2);
   await nextPaint();
   const campaign = deserialize(localStorage.getItem(saveKey));
   // Was während des Ladens ankommt, wird danach nachgeholt
-  const early: ServerMessage[] = [];
-  const offEarly = conn.on((m) => early.push(m));
   const canvas = document.createElement('canvas');
   canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:10';
   document.body.appendChild(canvas);
@@ -52,10 +54,16 @@ export async function showKoopHq(conn: KoopConnection, missions: Record<string, 
   const player = new PlayerController(physics, hqSpawn(hq), scene.camera, canvas);
   clickToPlay(player);
   player.forceActive = false;
+  padContext.place = 'mission';
+  padContext.canUse = () => true;
+  whenPlaying(() => player.locked);
+  startGamepad();
   const applySettings = () => {
     const s = getUserSettings();
     player.sensitivity = s.mouseSensitivity;
     player.invertY = s.invertY;
+    player.shake = s.shake;
+    padContext.sensitivity = s.padSensitivity / s.mouseSensitivity;
     player.baseFov = s.fov;
   };
   applySettings();
@@ -86,7 +94,7 @@ export async function showKoopHq(conn: KoopConnection, missions: Record<string, 
   let ready = false;
   let address = '';
   /** Vom eigenen PC aus mit einem anderen Gastgeber verbunden. */
-  const remote = new URLSearchParams(location.search).has('server');
+  const remote = KoopConnection.remote;
   /** Allein in der eigenen Lobby: zeigen, welche Spiele es im WLAN schon gibt. */
   const search = new GameSearch(() => menu.current === lobby && menu.refresh());
   if (!remote) search.start();
@@ -100,7 +108,7 @@ export async function showKoopHq(conn: KoopConnection, missions: Record<string, 
     mode = 'plan';
     menu.hide();
     hud.remove();
-    if (document.pointerLockElement) document.exitPointerLock();
+    releasePointer();
     openPlanBoard({
       store: plans, missions, choices: playable.map((m) => ({ id: m.id, name: m.cls === 'schnell' ? m.name : `${m.num}  ${m.name}` })),
       routes: hqPerks(campaign.hq).planRoutes || layout.items.some((i) => i.item === 'planungstafel'),
@@ -114,7 +122,7 @@ export async function showKoopHq(conn: KoopConnection, missions: Record<string, 
   type Mate = LobbyPlayer & { contribution?: KoopContribution };
   const mates = () => conn.players as Mate[];
 
-  const crewHtml = () => `<h2>Crew ${mates().length} von 4</h2><ul>${mates().map((p) => `<li><b style="color:${KOOP_COLOR_HEX[p.index % 4]}">${esc(p.name)}</b> ${p.index === 0 ? 'Gastgeber' : p.ready ? 'bereit' : 'noch nicht bereit'}</li>`).join('')}</ul>${address ? `<p>Deine Freunde wählen im Hauptmenü <b>Mit Freunden</b> und klicken auf deinen Namen.</p><p>Ohne eigenes Spiel: im Browser<br><b style="user-select:text">${esc(address)}</b></p>` : ''}`;
+  const crewHtml = () => `<h2>Crew ${mates().length} von 4</h2><ul>${mates().map((p) => `<li><b style="color:${KOOP_COLOR_HEX[p.index % 4]}">${esc(p.name)}</b> ${p.index === 0 ? 'Gastgeber' : p.ready ? 'bereit' : 'noch nicht bereit'}</li>`).join('')}</ul>${address ? `<p>Deine Freunde wählen im Hauptmenü <b>Mit Freunden</b> und klicken auf deinen Namen.</p>${desktop ? `<p>Steht dein Spiel nicht in ihrer Liste, geben sie diese Adresse ein:<br><b style="user-select:text">${esc(new URL(address).host)}</b></p>` : `<p>Ohne eigenes Spiel: im Browser<br><b style="user-select:text">${esc(address)}</b></p>`}` : ''}`;
   const leave = () => void loader.leave('Vault\nProtocol', () => (location.href = location.pathname));
   const settings = createSettings(menu);
   const planned = () => playable[mission];
@@ -155,8 +163,9 @@ export async function showKoopHq(conn: KoopConnection, missions: Record<string, 
           localStorage.setItem(PLAYER_NAME_KEY, v.trim());
           hello();
         } } },
+        ...(desktop?.steam && !remote && mates().length < 4 ? [{ label: 'Freunde einladen', value: 'Steam', detail: `<h2>Freunde einladen</h2><p>Öffnet deine Steam-Freundesliste. Rechtsklick auf den Namen, dann „Zum Spiel einladen“.</p><p>Deine Freunde brauchen nicht im selben WLAN zu sein.</p>`, action: () => { desktop!.friends(); menu.say('Rechtsklick auf den Namen, dann „Zum Spiel einladen“'); } }] : []),
         { label: 'Umsehen', detail: crewHtml(), action: walk },
-        ...(address ? [{ label: 'Adresse kopieren', detail: crewHtml(), action: () => void navigator.clipboard?.writeText(address).then(() => menu.say('Adresse kopiert'), () => menu.say('Bitte von Hand abschreiben')) }] : []),
+        ...(address ? [{ label: 'Adresse kopieren', detail: crewHtml(), action: () => void navigator.clipboard?.writeText(desktop ? new URL(address).host : address).then(() => menu.say('Adresse kopiert'), () => menu.say('Bitte von Hand abschreiben')) }] : []),
         ...(conn.admin ? [{ label: 'Admin-Menü', detail: crewHtml(), action: () => openAdminPanel(conn, null) }] : []),
         { label: 'Einstellungen', action: () => menu.push(settings) },
         { label: 'Verlassen', action: leave },
@@ -237,7 +246,7 @@ export async function showKoopHq(conn: KoopConnection, missions: Record<string, 
     if (retryTimer !== undefined) return;
     trouble = text;
     closePlanBoard();
-    if (document.pointerLockElement) document.exitPointerLock();
+    releasePointer();
     toMenu();
     retryTimer = setInterval(() => {
       void fetch(location.pathname, { cache: 'no-store' }).then((r) => r.ok && location.reload()).catch(() => undefined);
@@ -257,7 +266,7 @@ export async function showKoopHq(conn: KoopConnection, missions: Record<string, 
         ? 'Die Crew ist gerade im Einsatz. Du kommst automatisch dazu, sobald er vorbei ist.'
         : 'Die Crew ist voll. Sobald ein Platz frei wird, kommst du automatisch dazu.');
     }
-    if (m.t === 'left' && m.index < 0 && !conn.removed) retry('Verbindung zum Gastgeber verloren. Ist sein schwarzes Fenster noch offen? Neuer Versuch läuft.');
+    if (m.t === 'left' && m.index < 0 && !conn.removed) retry('Verbindung zum Gastgeber verloren. Läuft sein Spiel noch? Neuer Versuch läuft.');
   };
   const offPlan = plans.on(() => {
     const i = playable.findIndex((m) => m.id === plans.board.mission);
@@ -267,7 +276,6 @@ export async function showKoopHq(conn: KoopConnection, missions: Record<string, 
   });
   let planStale = false;
   let planDrawn = 0;
-  offEarly();
   const off = conn.on(handle);
   // Nur der Gastgeber-PC kennt die Adresse für die anderen; wer von seinem PC aus woanders mitspielt, nicht
   if (isLoopback(location.hostname) && !remote) {
@@ -305,7 +313,7 @@ export async function showKoopHq(conn: KoopConnection, missions: Record<string, 
       }
     }
     if (mode === 'walk') {
-      const text = atBoard() ? 'F: Gemeinsam planen' : 'Esc: Menü';
+      const text = atBoard() ? `${shownKey('F')}: Gemeinsam planen` : `${shownKey('Esc')}: Menü`;
       if (useEl.textContent !== text) useEl.textContent = text;
     }
     // Wer im Raum steht, sieht auf der Tafel mit, was die anderen zeichnen
@@ -333,8 +341,9 @@ export async function showKoopHq(conn: KoopConnection, missions: Record<string, 
     hud.remove();
     document.removeEventListener('pointerlockchange', onLock);
     window.removeEventListener('keydown', onKey, true);
-    if (document.pointerLockElement) document.exitPointerLock();
+    releasePointer();
     scene.renderer.setAnimationLoop(null);
+    scene.offQuality();
     scene.renderer.dispose();
     scene.renderer.forceContextLoss();
     canvas.remove();

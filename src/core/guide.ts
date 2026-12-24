@@ -1,6 +1,6 @@
 import type { HeistSession } from './heist';
 import { distanceXZ, vec3, type Vec3 } from './math';
-import { NavGrid } from './navgrid';
+import { NavGrid, type Footprint } from './navgrid';
 import type { Block, MissionInteractable } from './mission';
 
 /**
@@ -31,11 +31,14 @@ const SLICE = 1500;
 export class Guide {
   /** Karte mit allen Türen offen: zeigt, welche verschlossene Tür als erste im Weg ist. */
   private readonly open: NavGrid;
+  /** Alles, was man aufmachen kann, auch Rollgitter, die erst bei Alarm herunterfahren. */
   private readonly doors: Block[];
+  /** Aufgeschwenkte Türblätter, um die der Weg herumführen soll (liefert die Darstellung). */
+  leaves: () => readonly Footprint[] = () => [];
 
   constructor(private readonly s: HeistSession) {
     const m = s.mission;
-    this.doors = m.blocks.filter((b) => b.id && b.kind !== 'floor' && !b.spawnOn && m.interactables.some((i) => i.effect.open === b.id));
+    this.doors = m.blocks.filter((b) => b.id && b.kind !== 'floor' && (!b.spawnOn || b.spawnOn === 'alarm') && m.interactables.some((i) => i.effect.open === b.id));
     this.open = new NavGrid(m.blocks.filter((b) => !this.doors.includes(b) && !b.spawnOn), undefined, m.storeys, m.stairs);
   }
 
@@ -97,7 +100,12 @@ export class Guide {
   private route(grid: 'nav' | 'open', from: Vec3, to: Vec3): Vec3[] | null {
     const map = grid === 'nav' ? this.s.nav : this.open;
     const job = this.job;
-    if (!this.sliced || !job) return map.findPath(from, to);
+    if (!this.sliced || !job) {
+      const run = map.pathSearch(from, to, this.leaves());
+      let path = run(Infinity);
+      while (path === undefined) path = run(Infinity);
+      return path;
+    }
     // Jeder Aufruf fragt dieselben Wege in derselben Reihenfolge ab. Ziele dürfen sich dabei etwas bewegen (Wachen);
     // ändert sich mehr, beginnt die Berechnung von vorn.
     const same = (r: { grid: string; to: Vec3 }) => r.grid === grid && distanceXZ(r.to, to) < 4 && Math.abs(r.to.y - to.y) < 1;
@@ -113,7 +121,7 @@ export class Guide {
     }
     if (!job.pending) {
       job.pending = { grid, to: { ...to } };
-      job.search = map.pathSearch(from, to);
+      job.search = map.pathSearch(from, to, this.leaves());
     }
     const path = job.search(SLICE);
     if (path !== undefined) {
@@ -155,12 +163,16 @@ export class Guide {
         const spawn = s.mission.guards.find((x) => x.id === g.id);
         return spawn?.badge === n || spawn?.fingerprint === n;
       });
+      // Alarmierte Wachen lassen sich nicht mehr von hinten überwältigen
+      if (guard && guard.state === 'alarmed' && guard.surrendered <= 0) return this.to(feet, guard.pos, { text: 'Wache mit der Waffe bedrohen oder ausschalten, sie hat den Schlüssel dabei', key: 'Q', how: 'drücken' });
       if (guard) return this.to(feet, guard.pos, { text: guard.conscious ? 'Wache von hinten überwältigen, sie hat den Schlüssel dabei' : ITEM_VERB[n] ?? 'Wache durchsuchen', key: 'F', how: 'halten' });
       return null;
     }
     const door = this.blockedDoor(feet, pos, it.effect.open);
     if (door) return this.unlock(feet, door, seen);
-    return this.walk(feet, pos, { id: it.id, text: it.label, key: 'F', how: it.holdTime > 0 ? 'halten' : 'drücken' });
+    // Zweiter Schlüssel eines Doppelschlosses: gehend reicht die Zeit nicht
+    const turning = it.effect.dualKey && s.dualKeys.has(it.effect.dualKey.group);
+    return this.walk(feet, pos, { id: it.id, text: turning ? `Schnell rennen: ${it.label}` : it.label, key: 'F', how: it.holdTime > 0 ? 'halten' : 'drücken' });
   }
 
   /** Nächster Schritt, um diese Tür aufzubekommen. */
@@ -206,6 +218,10 @@ export class Guide {
 
   private walk(feet: Vec3, at: Vec3, step: Omit<GuideStep, 'path' | 'at'>): GuideStep {
     const path = distanceXZ(feet, at) < 1.6 && Math.abs(this.floor(at).y - feet.y) < 1.5 ? [] : this.route(this.s.nav.connected(feet, this.floor(at)) ? 'nav' : 'open', feet, this.floor(at)) ?? [];
+    // Hinter Kisten und Theken endet der Weg am letzten freien Feld: noch den Schritt bis an die Kante, sonst reicht der Arm nicht
+    const end = path.at(-1);
+    const gap = end ? distanceXZ(end, at) : 0;
+    if (end && gap > 1.6) path.push(vec3(end.x + ((at.x - end.x) / gap) * 0.4, end.y, end.z + ((at.z - end.z) / gap) * 0.4));
     return { ...step, at: { ...at }, path };
   }
 }

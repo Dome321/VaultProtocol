@@ -1,3 +1,6 @@
+import { ACHIEVEMENT_XP, collectAchievements } from './core/achievements';
+import { desktop } from './desktop';
+import type { SpecialKind } from './core/specials';
 import { equippedBuilds } from './core/arsenal';
 import type { WeaponId } from './core/weapons';
 import { heistAudio } from './audio/sound';
@@ -21,6 +24,9 @@ import { openPlanBoard } from './ui/planboard';
 import { getUserSettings, onUserSettingsChange } from './ui/settings';
 import { loader, nextPaint } from './ui/loader';
 import { TITLE_ENTERED_KEY } from './ui/session';
+import { inputDevice, releasePointer } from './input/pointer';
+import { padContext, startGamepad } from './input/gamepad';
+import { shownKey, whenPlaying } from './input/keys';
 
 /**
  * Hauptmenü im eigenen Hauptquartier (Ausbau E2/E3): Menü mit der eigenen Figur, Herumlaufen, Baumodus.
@@ -37,7 +43,7 @@ export interface HqHooks {
   campaign: CampaignState;
   missions: Record<string, MissionDefinition>;
   save(): void;
-  onStart(missionId: string, daily: boolean, quick?: QuickStart): void;
+  onStart(missionId: string, daily: boolean, quick?: QuickStart | { special: { kind: SpecialKind; key: string } }): void;
   /** Browser-Tests: Eingaben ohne Maussperre. */
   test: boolean;
   armory: ((state: CampaignState, save: () => void, close: () => void) => void) | null;
@@ -46,11 +52,27 @@ export interface HqHooks {
 const CATEGORIES: [FurnitureCategory, string][] = [
   ['nuetzlich', 'Nützlich'], ['sitzen', 'Sitzen'], ['tische', 'Tische'], ['spiele', 'Spiele'], ['ausstellung', 'Ausstellung'], ['bilder', 'Bilder'], ['deko', 'Deko'], ['bau', 'Wände'],
 ];
+function toast(text: string): void {
+  document.querySelector('.vp-toast')?.remove();
+  const el = Object.assign(document.createElement('div'), { className: 'vp-toast', textContent: text });
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 5000);
+}
 /** So nah muss man an einem Möbel stehen, um es zu benutzen. */
 const USE_REACH = 2.4;
 
 export async function runHq(hooks: HqHooks): Promise<void> {
   const { campaign } = hooks;
+  /** Speichern; ein Kauf kann einen Erfolg auslösen. */
+  const save = (): void => {
+    const fresh = collectAchievements({ s: campaign });
+    campaign.xp += fresh.length * ACHIEVEMENT_XP;
+    hooks.save();
+    if (fresh.length) desktop?.achieve(campaign.achievements);
+    if (fresh.length) toast(`Erfolg: ${fresh.map((a) => a.name).join(', ')}`);
+  };
+  // Alles schon Erreichte melden: So kommen Erfolge aus der Zeit vor Steam oder aus der Demo nach
+  desktop?.achieve(campaign.achievements);
   loader.begin('Vault\nProtocol');
   await loader.fonts();
   loader.progress(0.15);
@@ -69,10 +91,16 @@ export async function runHq(hooks: HqHooks): Promise<void> {
   let category = 0;
   const lastItem = new Map<number, number>();
 
+  padContext.place = 'hq';
+  padContext.canUse = () => true;
+  whenPlaying(() => player.locked);
+  startGamepad();
   const applySettings = () => {
     const s = getUserSettings();
     player.sensitivity = s.mouseSensitivity;
     player.invertY = s.invertY;
+    player.shake = s.shake;
+    padContext.sensitivity = s.padSensitivity / s.mouseSensitivity;
     player.baseFov = s.fov;
   };
   applySettings();
@@ -131,6 +159,8 @@ export async function runHq(hooks: HqHooks): Promise<void> {
   };
 
   const inCategory = (): FurnitureDef[] => FURNITURE.filter((f) => f.category === CATEGORIES[category][0]);
+  /** Tastenname für die Leiste; im Hauptquartier liegen einige Knöpfe am Controller anders. */
+  const key = (k: string, pad?: string) => (pad && inputDevice() === 'pad' ? pad : shownKey(k));
   const drawBuildBar = () => {
     buildEl.style.display = mode === 'build' ? '' : 'none';
     if (mode !== 'build') return;
@@ -140,11 +170,11 @@ export async function runHq(hooks: HqHooks): Promise<void> {
     const name = def?.name ?? seen?.name ?? 'Nichts in der Hand';
     const price = def ? (build.moving !== null ? 'Umstellen kostet nichts' : cash(def.price)) : seen ? `Verkauf bringt ${cash(Math.round(seen.price / 2))}` : '';
     const keys = def
-      ? '<b>Linksklick</b> hinstellen  <b>R</b> drehen  <b>Rechtsklick</b> weglegen'
-      : `${seen ? '<b>Linksklick</b> umstellen  <b>X</b> verkaufen  ' : ''}<b>1–8</b> Möbel wählen  <b>B</b> fertig`;
+      ? `<b>${key('Linksklick')}</b> hinstellen  <b>${key('R', 'LB')}</b> drehen  <b>${key('Rechtsklick')}</b> weglegen`
+      : `${seen ? `<b>${key('Linksklick')}</b> umstellen  <b>${key('X', 'RB')}</b> verkaufen  ` : ''}<b>${key('1–8', '◀ ▶')}</b> Möbel wählen  <b>${key('B', '▼')}</b> fertig`;
     const perks = perkLines((def ?? seen)?.perks ?? {}).join(', ');
     const html = `<div class="hh-cats">${CATEGORIES.map(([, label], i) => `<span class="${def && build.moving === null && i === category ? 'on' : ''}">${i + 1} ${label}</span>`).join('')}</div>
-      <div class="hh-line"><strong>${esc(name)}</strong><em>${price}</em><span>${perks}</span><span class="hh-keys">${keys}${def && build.moving === null ? '  <b>Mausrad</b> blättern' : ''}</span></div>`;
+      <div class="hh-line"><strong>${esc(name)}</strong><em>${price}</em><span>${perks}</span><span class="hh-keys">${keys}${def && build.moving === null ? `  <b>${key('Mausrad')}</b> blättern` : ''}</span></div>`;
     if (buildEl.dataset.html !== html) {
       buildEl.dataset.html = html;
       buildEl.innerHTML = html;
@@ -168,7 +198,7 @@ export async function runHq(hooks: HqHooks): Promise<void> {
     scene.setGhost(null, null);
     scene.setTarget(null);
     hud.remove();
-    if (document.pointerLockElement) document.exitPointerLock();
+    releasePointer();
     menu.show(page);
     heistAudio.startTitleMusic();
   };
@@ -184,7 +214,7 @@ export async function runHq(hooks: HqHooks): Promise<void> {
     mode = 'menu';
     menu.hide();
     hud.remove();
-    if (document.pointerLockElement) document.exitPointerLock();
+    releasePointer();
     openPlanBoard({
       store: plans, missions: hooks.missions, choices: open.map((m) => ({ id: m.id, name: m.cls === 'schnell' ? m.name : `${m.num}  ${m.name}` })), routes: hqPerks(campaign.hq).planRoutes,
       onStart: (id) => hooks.onStart(id, false),
@@ -205,7 +235,7 @@ export async function runHq(hooks: HqHooks): Promise<void> {
       missions: hooks.missions, difficulty: campaign.difficulty, lent, carried: equippedBuilds(campaign.arsenal).map((b) => b.id),
       setDifficulty: (d) => {
         setDifficulty(campaign, d);
-        hooks.save();
+        save();
       },
       onPlay: (c) => hooks.onStart(c.mission, false, { mode: c.mode, lent: lent(c.mission), guns: c.guns?.filter((g) => g !== null) }),
       onClose: () => menu.show(pages.start),
@@ -213,7 +243,7 @@ export async function runHq(hooks: HqHooks): Promise<void> {
   };
 
   const pages = createPages({
-    campaign, missions: hooks.missions, menu, save: hooks.save, showSelf,
+    campaign, missions: hooks.missions, menu, save, showSelf,
     preview: (hq, layout) => show(`preview:${JSON.stringify([hq.id, layout])}`, () => scene.setHq(hq, layout), { kind: 'self', room: true }),
     showFit: (fit) => {
       showSelf();
@@ -232,13 +262,13 @@ export async function runHq(hooks: HqHooks): Promise<void> {
     }),
     armory: hooks.armory && (() => {
       menu.hide();
-      hooks.armory!(campaign, hooks.save, () => {
+      hooks.armory!(campaign, save, () => {
         if (mode === 'menu') menu.show(pages.start), menu.push(pages.hub, 3);
       });
     }),
     resetCampaign: () => {
       Object.assign(campaign, newCampaign());
-      hooks.save();
+      save();
       sessionStorage.removeItem(TITLE_ENTERED_KEY);
       location.reload();
     },
@@ -255,13 +285,13 @@ export async function runHq(hooks: HqHooks): Promise<void> {
     const it = hit && items.find((i) => i.uid === hit.uid);
     const def = it && furnitureById(it.item);
     if (it && def?.use) {
-      if (def.use === 'plan') return { text: 'F: Einsatz planen', run: () => plan(null, () => enter('walk')) };
-      if (def.use === 'workbench' && hooks.armory) return { text: 'F: An die Waffen', run: () => {
+      if (def.use === 'plan') return { text: `${shownKey('F')}: Einsatz planen`, run: () => plan(null, () => enter('walk')) };
+      if (def.use === 'workbench' && hooks.armory) return { text: `${shownKey('F')}: An die Waffen`, run: () => {
         openMenu(pages.pause);
         menu.hide();
-        hooks.armory!(campaign, hooks.save, () => enter('walk'));
+        hooks.armory!(campaign, save, () => enter('walk'));
       } };
-      if (def.use === 'display') return { text: 'F: Waffe ausstellen', run: () => openMenu(pages.display(it.uid, () => enter('walk'))) };
+      if (def.use === 'display') return { text: `${shownKey('F')}: Waffe ausstellen`, run: () => openMenu(pages.display(it.uid, () => enter('walk'))) };
       const perks = perkLines(def.perks ?? {});
       if (perks.length) return { text: `${def.name}: ${perks.join(', ')}` };
       return null;
@@ -269,13 +299,13 @@ export async function runHq(hooks: HqHooks): Promise<void> {
     if (!it) {
       const { t, point } = aimRoom(hq, eye, dir);
       const doorX = hqSpawn(hq).x;
-      if (t < USE_REACH && point.z > (hq.d * CELL) / 2 - 0.05 && Math.abs(point.x - doorX) < 0.5) return { text: 'F: Zum Einsatz', run: () => { openMenu(pages.pause); menu.push(pages.missions); } };
+      if (t < USE_REACH && point.z > (hq.d * CELL) / 2 - 0.05 && Math.abs(point.x - doorX) < 0.5) return { text: `${shownKey('F')}: Zum Einsatz`, run: () => { openMenu(pages.pause); menu.push(pages.missions); } };
     }
     return null;
   };
 
   const afterChange = () => {
-    hooks.save();
+    save();
     syncPhysics();
     showActive({ kind: 'walk' });
   };

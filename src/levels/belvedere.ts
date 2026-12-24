@@ -100,7 +100,7 @@ export const BELVEDERE_MISSION: MissionDefinition = {
   blocks,
   interactables: [
     {
-      id: 'forgery', label: 'Fälschung „Mondgarten“ einrollen', pos: vec3(-13, 1.1, 10.6), radius: 2, holdTime: 2,
+      id: 'forgery', label: 'Fälschung „Mondgarten“ einrollen', pos: vec3(-13.6, 1.1, 9.4), radius: 2, holdTime: 2,
       effect: { give: 'forgery', completes: 'forgery' },
     },
     {

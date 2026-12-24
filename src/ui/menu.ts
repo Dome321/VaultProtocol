@@ -1,3 +1,4 @@
+import { usd } from '../i18n/lang';
 import { heistAudio } from '../audio/sound';
 import './menu.css';
 
@@ -33,7 +34,7 @@ export interface MenuPage {
 }
 
 export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-export const cash = (n: number): string => `${n.toLocaleString('de-DE')} $`;
+export const cash = (n: number): string => `${usd(n)}`;
 
 export class Menu {
   private readonly root = document.createElement('div');
@@ -86,11 +87,13 @@ export class Menu {
   }
 
   push(page: MenuPage, index = 0): void {
+    this.notice = '';
     this.stack.push({ page, index });
     this.render(true);
   }
 
   back(): void {
+    this.notice = '';
     if (this.stack.length > 1) {
       this.stack.pop();
       this.render(true);

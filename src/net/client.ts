@@ -1,4 +1,5 @@
-import type { AdminInfo, ClientMessage, MatchConfig, ServerMessage } from './lockstep';
+import { desktop } from '../desktop';
+import type { AdminInfo, ClientMessage, ServerMessage } from './lockstep';
 
 const PLAYER_ID_KEY = 'vaultprotocol.playerId';
 
@@ -17,6 +18,9 @@ export function playerId(): string {
   }
 }
 
+/** So lange wird im Einsatz versucht, die Verbindung wiederherzustellen; danach geht es allein weiter. */
+const RECONNECT_MS = 15_000;
+
 export interface LobbyPlayer {
   index: number;
   name: string;
@@ -25,7 +29,7 @@ export interface LobbyPlayer {
 
 /** WebSocket-Verbindung zum Koop-Server (`server/relay.ts`). */
 export class KoopConnection {
-  private readonly ws: WebSocket;
+  private ws: WebSocket;
   private readonly listeners = new Set<(m: ServerMessage) => void>();
   /** Platz in der Lobby (0 = Host). */
   lobbyIndex = -1;
@@ -38,32 +42,86 @@ export class KoopConnection {
   /** Warum der Server uns getrennt hat. */
   removed: 'kick' | 'ban' | 'private' | null = null;
 
-  constructor(url: string) {
-    this.ws = new WebSocket(url);
-    this.ws.addEventListener('message', (e) => {
-      const m = JSON.parse(String(e.data)) as ServerMessage;
-      if (m.t === 'welcome') {
-        this.lobbyIndex = m.index;
-        this.locked = null;
-      }
-      if (m.t === 'locked') this.locked = { wrong: m.wrong, wait: m.wait };
-      if (m.t === 'removed') this.removed = m.reason;
-      if (m.t === 'lobby') {
-        this.players = m.players;
-        this.lobbyIndex = m.you;
-        this.admin = m.admin ?? null;
-      }
-      for (const l of this.listeners) l(m);
-    });
-    this.ws.addEventListener('close', () => {
-      this.closed = true;
-      for (const l of this.listeners) l({ t: 'left', index: -1 });
-    });
+  /** Läuft eine Partie: liefert den nächsten Tick, damit nach einem Abbruch genau dort weitergemacht werden kann. */
+  resumeFrom: (() => number) | null = null;
+  /** Verbindung im Einsatz abgerissen bzw. wieder da (für den Hinweis im Bild). */
+  onTrouble: ((state: 'lost' | 'back') => void) | null = null;
+  private password: string | null = null;
+  /** Abgerissen seit (ms), null = verbunden. */
+  private lostAt: number | null = null;
+
+  constructor(private readonly url: string) {
+    this.ws = this.open();
+  }
+
+  private open(): WebSocket {
+    const ws = new WebSocket(this.url);
+    ws.addEventListener('message', (e) => this.handle(JSON.parse(String(e.data)) as ServerMessage));
+    ws.addEventListener('close', () => this.lost());
+    return ws;
+  }
+
+  private handle(m: ServerMessage): void {
+    if (this.lostAt !== null) {
+      // Mitten im Einsatz neu verbunden: nur der eigene Platz zählt, alles andere heißt „zu spät“
+      if (m.t === 'locked' && this.password && !m.wrong) return this.send({ t: 'auth', password: this.password, playerId: playerId() });
+      if (m.t === 'full') return; // Der Server hält den alten Platz noch für besetzt: gleich noch einmal
+      if (m.t !== 'match') return this.giveUp();
+      this.lostAt = null;
+      this.onTrouble?.('back');
+    }
+    if (m.t === 'welcome') {
+      this.lobbyIndex = m.index;
+      this.locked = null;
+    }
+    if (m.t === 'locked') this.locked = { wrong: m.wrong, wait: m.wait };
+    if (m.t === 'match') this.locked = null;
+    if (m.t === 'removed') this.removed = m.reason;
+    if (m.t === 'lobby') {
+      this.players = m.players;
+      this.lobbyIndex = m.you;
+      this.admin = m.admin ?? null;
+    }
+    for (const l of this.listeners) l(m);
+  }
+
+  private lost(): void {
+    if (this.closed) return;
+    if (!this.resumeFrom || this.removed) return this.giveUp();
+    if (this.lostAt === null) {
+      this.lostAt = performance.now();
+      this.onTrouble?.('lost');
+    }
+    if (performance.now() - this.lostAt > RECONNECT_MS) return this.giveUp();
+    setTimeout(() => {
+      if (this.closed || !this.resumeFrom) return;
+      this.ws = this.open();
+      this.ws.addEventListener('open', () => this.send({ t: 'hello', name: this.players[this.lobbyIndex]?.name ?? '', playerId: playerId(), from: this.resumeFrom?.() ?? 0 }), { once: true });
+    }, 700);
+  }
+
+  private giveUp(): void {
+    this.closed = true;
+    this.ws.close();
+    for (const l of this.listeners) l({ t: 'left', index: -1 });
+  }
+
+  /** Mit dem Spiel eines anderen verbunden (nicht mit dem eigenen Server)? */
+  static get remote(): boolean {
+    const params = new URLSearchParams(location.search);
+    return params.has('server') || params.has('steam');
   }
 
   /** Standard-Adresse: derselbe Rechner, von dem das Spiel geladen wurde (oder `?server=host:port`). */
   static defaultUrl(): string {
-    const server = new URLSearchParams(location.search).get('server');
+    const params = new URLSearchParams(location.search);
+    const server = params.get('server');
+    // Eigenes Programm: Alles geht über den eingebauten Server, der reicht es ans Heimnetz oder an Steam weiter
+    if (desktop) {
+      const friend = params.get('steam');
+      const way = friend ? `/steam/${friend}/${params.get('lobby') ?? 0}` : server ? `/lan/${server}` : '/ws';
+      return `ws://localhost:${desktop.port}${way}`;
+    }
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     return `${proto}://${server ?? location.host}/ws`;
   }
@@ -90,12 +148,13 @@ export class KoopConnection {
   }
 
   /** Wartet auf den Start der Partie. */
-  nextMatch(): Promise<{ config: MatchConfig; index: number }> {
+  /** `begin` läuft noch in derselben Nachricht, damit keine folgende verloren geht. */
+  nextMatch<T>(begin: (m: Extract<ServerMessage, { t: 'match' }>) => T): Promise<T> {
     return new Promise((resolve) => {
       const off = this.on((m) => {
         if (m.t === 'match') {
           off();
-          resolve({ config: m.config, index: m.index });
+          resolve(begin(m));
         }
       });
     });

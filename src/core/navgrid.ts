@@ -23,6 +23,13 @@ export const DEFAULT_NAV: NavGridConfig = { cellSize: 0.25, agentRadius: 0.35, m
 /** Unterkante, ab der ein Block niemanden mehr aufhält. */
 const HEAD_ROOM = 2.2;
 
+/** Gedrehtes Rechteck am Boden, z. B. ein aufgeschwenktes Türblatt (`yaw` wie in Three.js). */
+export interface Footprint {
+  pos: Vec3;
+  size: { x: number; z: number };
+  yaw: number;
+}
+
 export class NavGrid {
   readonly cols: number;
   readonly rows: number;
@@ -166,9 +173,9 @@ export class NavGrid {
     return this.cellsById.has(id) && !this.openIds.has(id) && !this.hiddenIds.has(id);
   }
 
-  isWalkable(p: Vec3): boolean {
+  isWalkable(p: Vec3, count = this.blockCount): boolean {
     const c = this.cellOf(p);
-    return c !== null && this.blockCount[c] === 0;
+    return c !== null && count[c] === 0;
   }
 
   private areas: { version: number; label: Int32Array } | null = null;
@@ -216,14 +223,53 @@ export class NavGrid {
   }
 
   /** Wegsuche in Stücken: jeder Aufruf prüft höchstens `limit` Felder. undefined = noch nicht fertig, null = kein Weg. */
-  pathSearch(from: Vec3, to: Vec3): (limit: number) => Vec3[] | null | undefined {
+  pathSearch(from: Vec3, to: Vec3, avoid: readonly Footprint[] = []): (limit: number) => Vec3[] | null | undefined {
+    if (!avoid.length) return this.search(from, to, this.blockCount);
+    // Aufgeschwenkte Türblätter stehen nur für den Wegweiser im Weg; führt nichts daran vorbei, gilt der normale Weg
+    const search = (room: number) => {
+      const count = this.blockCount.slice();
+      for (const f of avoid) this.block(count, f, room);
+      return this.search(from, to, count);
+    };
+    // Erst mit bequemem Abstand, an engen Stellen knapp vorbei; wer schon am Blatt lehnt, geht wenigstens nicht hindurch
+    const tries = [() => search(0.12), () => search(0.05), () => search(-0.27), () => this.search(from, to, this.blockCount)];
+    let run = tries.shift()!();
+    return (limit) => {
+      const path = run(limit);
+      const next = path === null && tries.shift();
+      if (!next) return path;
+      run = next();
+      return undefined;
+    };
+  }
+
+  /** Felder unter einem gedrehten Rechteck sperren, mit Platz für die Spielfigur. */
+  private block(count: Uint16Array, f: Footprint, extra: number): void {
+    const s = this.cfg.cellSize;
+    const layer = this.layerOf(f.pos);
+    const room = this.cfg.agentRadius + extra;
+    const [hx, hz] = [f.size.x / 2 + room, f.size.z / 2 + room];
+    const r = Math.ceil(Math.hypot(hx, hz) / s);
+    const px = Math.floor((f.pos.x - this.originX) / s);
+    const pz = Math.floor((f.pos.z - this.originZ) / s);
+    const [cos, sin] = [Math.cos(f.yaw), Math.sin(f.yaw)];
+    for (let z = Math.max(0, pz - r); z <= Math.min(this.rows - 1, pz + r); z++) {
+      for (let x = Math.max(0, px - r); x <= Math.min(this.cols - 1, px + r); x++) {
+        const dx = this.originX + (x + 0.5) * s - f.pos.x;
+        const dz = this.originZ + (z + 0.5) * s - f.pos.z;
+        if (Math.abs(dx * cos - dz * sin) < hx && Math.abs(dx * sin + dz * cos) < hz) count[layer * this.layerSize + z * this.cols + x]++;
+      }
+    }
+  }
+
+  private search(from: Vec3, to: Vec3, blockCount: Uint16Array): (limit: number) => Vec3[] | null | undefined {
     const start = this.nearestFree(from);
     const goal = this.nearestFree(to);
     if (start === null || goal === null) return () => null;
     if (start === goal) return () => [this.clampToCell(to, goal)];
 
     // Innere Schleife ohne Hilfsfunktionen: große Karten haben über 100.000 Felder, und die Suche läuft mitten im Spiel
-    const { blockCount, cols, rows, layerSize, stairAt, links } = this;
+    const { cols, rows, layerSize, stairAt, links } = this;
     const n = blockCount.length;
     const g = new Float32Array(n).fill(Infinity);
     const came = new Int32Array(n).fill(-1);
@@ -281,12 +327,12 @@ export class NavGrid {
           }
         }
       }
-      return this.trace(came, start, goal, to);
+      return this.trace(came, start, goal, to, blockCount);
     };
   }
 
   /** Gefundene Felder zu wenigen Wegpunkten glätten. */
-  private trace(came: Int32Array, start: number, goal: number, to: Vec3): Vec3[] | null {
+  private trace(came: Int32Array, start: number, goal: number, to: Vec3, count: Uint16Array): Vec3[] | null {
     if (came[goal] === -1) return null;
 
     const cells: number[] = [];
@@ -294,7 +340,7 @@ export class NavGrid {
     cells.reverse();
     const raw = cells.map((c) => this.center(c));
     raw[raw.length - 1] = this.clampToCell(to, goal);
-    if (!this.stairAt) return this.smooth(this.center(start), raw);
+    if (!this.stairAt) return this.smooth(this.center(start), raw, count);
     // Treppen und Stockwerke getrennt glätten, damit niemand durch die Decke abkürzt
     const zone = (c: number) => (this.stairAt![c] ? -this.stairAt![c] : Math.floor(c / this.layerSize));
     const out: Vec3[] = [];
@@ -303,7 +349,7 @@ export class NavGrid {
       let j = i + 1;
       while (j < cells.length && zone(cells[j]) === zone(cells[i])) j++;
       const run = raw.slice(i, j);
-      out.push(...(i === 0 && zone(start) === zone(cells[0]) ? this.smooth(anchor, run) : [run[0], ...this.smooth(run[0], run.slice(1))]));
+      out.push(...(i === 0 && zone(start) === zone(cells[0]) ? this.smooth(anchor, run, count) : [run[0], ...this.smooth(run[0], run.slice(1), count)]));
       anchor = run[run.length - 1];
       i = j;
     }
@@ -311,23 +357,23 @@ export class NavGrid {
   }
 
   /** Prüft, ob die gerade Strecke a→b komplett über freie Zellen führt. */
-  walkableLine(a: Vec3, b: Vec3): boolean {
+  walkableLine(a: Vec3, b: Vec3, count = this.blockCount): boolean {
     const dist = Math.hypot(b.x - a.x, b.z - a.z);
     const steps = Math.max(1, Math.ceil(dist / (this.cfg.cellSize * 0.35)));
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
-      if (!this.isWalkable(vec3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t))) return false;
+      if (!this.isWalkable(vec3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t), count)) return false;
     }
     return true;
   }
 
-  private smooth(start: Vec3, pts: Vec3[]): Vec3[] {
+  private smooth(start: Vec3, pts: Vec3[], count: Uint16Array): Vec3[] {
     const out: Vec3[] = [];
     let anchor = start;
     let i = 0;
     while (i < pts.length) {
       let j = pts.length - 1;
-      while (j > i && !this.walkableLine(anchor, pts[j])) j--;
+      while (j > i && !this.walkableLine(anchor, pts[j], count)) j--;
       out.push(pts[j]);
       anchor = pts[j];
       i = j + 1;

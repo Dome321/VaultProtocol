@@ -7,6 +7,19 @@ const REMOVED = {
   private: ['Kein Zutritt', 'Dieser Server ist nur im Netz des Gastgebers offen. Er muss im Admin-Menü ein Passwort setzen, damit du von außerhalb beitreten kannst.'],
 } as const;
 
+/** Der Gastgeber antwortet nicht. */
+export function unreachable(): void {
+  document.getElementById('loader')?.classList.add('gone');
+  const el = document.createElement('div');
+  el.id = 'koop-gate';
+  el.innerHTML = `<form><h2>Nicht erreichbar</h2><p>Der Gastgeber antwortet nicht. Läuft sein Spiel noch, und seid ihr im selben WLAN?</p><button type="submit">Erneut versuchen</button><a href="${location.pathname}">Zurück zum Spiel</a></form>`;
+  el.querySelector('form')!.addEventListener('submit', (e) => {
+    e.preventDefault();
+    location.reload();
+  });
+  document.body.appendChild(el);
+}
+
 /** Passwortfrage und Abweisung vor der Lobby. Verschwindet von selbst, sobald der Server den Spieler hereinlässt. */
 export function watchKoopGate(conn: KoopConnection): void {
   let root: HTMLElement | null = null;

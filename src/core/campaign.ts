@@ -1,3 +1,6 @@
+import { levelOf } from './level';
+import { CONTRACT_LEVEL, gateOpen } from './levelgate';
+import { newSpecials, sanitizeSpecials, type SpecialsState } from './specials';
 import { MODES, type HeistClass, type HeistMode } from './modes';
 import { insertEntry, sanitizeBoards, type LeaderEntry } from './leaderboard';
 import type { Debrief } from './heist';
@@ -183,6 +186,10 @@ export interface CampaignState {
   repeat: { missionId: string; count: number };
   /** Erfahrung (siehe `level.ts`). */
   xp: number;
+  /** Erreichte Erfolge (IDs aus `achievements.ts`). */
+  achievements: string[];
+  /** Überfall des Tages und der Woche. */
+  specials: SpecialsState;
 }
 
 export const START_BALANCE = 1500;
@@ -190,7 +197,7 @@ export const MAX_HEAT = 5;
 
 export function newCampaign(): CampaignState {
   return { version: SAVE_VERSION, balance: START_BALANCE, owned: [], stock: { zipties: 4 }, equipped: ['zipties'], missions: {}, heat: 0,
-    stats: { heists: 0, totalLoot: 0, ghosts: 0, arrests: 0, crewLost: 0, crewLoot: 0, camerasJammed: 0 }, challenges: [], difficulty: 'normal', daily: { date: '', done: [] }, crewInjured: false, boards: {}, arsenal: newArsenal(), hq: newHqState(), character: newCharacter(), repeat: { missionId: '', count: 0 }, xp: 0 };
+    stats: { heists: 0, totalLoot: 0, ghosts: 0, arrests: 0, crewLost: 0, crewLoot: 0, camerasJammed: 0 }, challenges: [], difficulty: 'normal', daily: { date: '', done: [] }, crewInjured: false, boards: {}, arsenal: newArsenal(), hq: newHqState(), character: newCharacter(), repeat: { missionId: '', count: 0 }, xp: 0, achievements: [], specials: newSpecials() };
 }
 
 export const itemById = (id: ItemId): ShopItem => SHOP_ITEMS.find((i) => i.id === id)!;
@@ -199,12 +206,13 @@ export function hasItem(s: CampaignState, id: ItemId): boolean {
   return itemById(id).consumable ? (s.stock[id] ?? 0) > 0 : s.owned.includes(id);
 }
 
-export type BuyResult = 'ok' | 'insufficientFunds' | 'alreadyOwned' | 'unknown';
+export type BuyResult = 'ok' | 'locked' | 'insufficientFunds' | 'alreadyOwned' | 'unknown';
 
 export function buy(s: CampaignState, id: ItemId): BuyResult {
   const item = SHOP_ITEMS.find((i) => i.id === id);
   if (!item) return 'unknown';
   if (!item.consumable && s.owned.includes(id)) return 'alreadyOwned';
+  if (!gateOpen(s.xp, id)) return 'locked';
   if (s.balance < item.price) return 'insufficientFunds';
   s.balance -= item.price;
   if (item.consumable) s.stock[id] = (s.stock[id] ?? 0) + item.packSize;
@@ -244,6 +252,7 @@ export function requiredMission(missionId: string): MissionEntry | null {
 export function isMissionUnlocked(s: CampaignState, missionId: string): boolean {
   const m = heistById(missionId);
   if (!m) return false;
+  if (levelOf(s.xp) >= (CONTRACT_LEVEL[missionId] ?? Infinity)) return true;
   const req = requiredMission(missionId);
   if (req && !s.missions[req.id]?.completed) return false;
   return (m.requiresItems ?? []).every((i) => hasItem(s, i));
@@ -255,7 +264,7 @@ export function unlockHint(s: CampaignState, missionId: string): string | null {
   if (!m || isMissionUnlocked(s, missionId)) return null;
   const parts: string[] = [];
   const req = requiredMission(missionId);
-  if (req && !s.missions[req.id]?.completed) parts.push(`Mission ${req.num} abschließen`);
+  if (req && !s.missions[req.id]?.completed) parts.push(`Mission ${req.num} abschließen${CONTRACT_LEVEL[missionId] ? ` oder Stufe ${CONTRACT_LEVEL[missionId]}` : ''}`);
   for (const i of m.requiresItems ?? []) if (!hasItem(s, i)) parts.push(itemById(i).name);
   return `Benötigt: ${parts.join(' + ')}`;
 }
@@ -548,6 +557,8 @@ export function deserialize(json: string | null): CampaignState {
       character: sanitizeCharacter(raw.character),
       repeat: sanitizeRepeat(raw.repeat),
       xp: nonNegInt(raw.xp),
+      achievements: Array.isArray(raw.achievements) ? [...new Set(raw.achievements.filter((x): x is string => typeof x === 'string' && /^[a-z0-9-]{3,30}$/.test(x)))].slice(0, 100) : [],
+      specials: sanitizeSpecials(raw.specials),
     };
     s.equipped = items(raw.equipped).filter((i) => hasItem(s, i));
     return s;

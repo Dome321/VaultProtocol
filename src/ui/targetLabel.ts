@@ -1,3 +1,4 @@
+import { usd } from '../i18n/lang';
 import type { HeistSession } from '../core/heist';
 import { LOOT_KINDS } from '../core/loot';
 import { getKoopPlayerName } from '../render/models/operative';
@@ -6,7 +7,7 @@ import { getKoopPlayerName } from '../render/models/operative';
 export function describeTarget(id: string, s: HeistSession): string {
   if (id.startsWith('bag:')) {
     const bag = s.bags.find((b) => b.id === id.slice(4));
-    if (bag) return `${LOOT_KINDS[bag.kind].label} (${bag.value.toLocaleString('de-DE')} $)`;
+    if (bag) return `${LOOT_KINDS[bag.kind].label} (${usd(bag.value)})`;
     return 'Beutetasche';
   }
   if (id.startsWith('tie:')) return `Zivilist: ${id.slice(4)}`;
@@ -33,6 +34,11 @@ export function describeTarget(id: string, s: HeistSession): string {
   if (id === 'jammer' && s.mission.id === 'm04-sektor4') return 'Funkmast (Störsender)';
   const map: Record<string, string> = {
     officeDoor: 'Bürotür',
+    sokoAkte: 'Ermittlungsakte',
+    praegung: 'Prägestempel',
+    guss: 'Schmelzofen',
+    feingold: 'Feingold',
+    altgold: 'Altgold',
     secDoor: 'Sicherheitsraum-Tür',
     powerBox: 'Stromkasten',
     lightsBox: 'Schaltschrank (Tunnelbeleuchtung)',

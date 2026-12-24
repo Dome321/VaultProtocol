@@ -2,6 +2,7 @@ import { buyAttachment, buyMutation, buyWeapon } from './arsenal';
 import { applyDebrief, buy, hasItem, heistById, isMissionUnlocked, MISSIONS, newCampaign, type CampaignState } from './campaign';
 import { fenceShare, LOOT_SCALE, repeatFactor } from './economy';
 import type { Debrief } from './heist';
+import { gainXp, xpLines } from './level';
 
 /**
  * Rechnet eine typische Laufbahn bis zur ersten Mutation durch (für den Balance-Test).
@@ -63,6 +64,7 @@ export function simulateCareer(): CareerResult {
     };
     const thermite = pick.requiresItems?.includes('thermite') ? 1 : 0;
     applyDebrief(s, d, { ziptiesUsed: 0, thermiteUsed: thermite });
+    gainXp(s, xpLines(d, runs % 2));
     if (!failed) mark(pick.id);
   }
   return { hours, runs };

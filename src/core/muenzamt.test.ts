@@ -149,12 +149,12 @@ describe('Level „Münzamt Nord“ (Greybox)', async () => {
     run(s, at(vec3(4, 1, 2.5), vec3(7.6, 1.2, 2.5)), 31);
     expect(s.nav.isWalkable(vec3(8, 0, 2.5))).toBe(true);
     doUse('gold1');
-    expect(s.carried?.value).toBe(110000);
+    expect(s.carried?.value).toBe(90000);
     doUse('keycard');
     doUse('plateDoor');
     const exit = vec3(M.extraction.pos.x, 1, M.extraction.pos.z);
     s.update(DT, at(exit, vec3(exit.x, 1, exit.z - 3)));
-    expect(s.securedLoot).toBe(110000);
+    expect(s.securedLoot).toBe(90000);
     expect(s.status).toBe('stealth');
   });
 });

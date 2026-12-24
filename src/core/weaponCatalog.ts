@@ -1,3 +1,4 @@
+import { tr } from '../i18n/lang';
 import type { WeaponConfig } from './combat';
 import type { SkinDef, SkinPattern } from './weaponSkins';
 
@@ -66,7 +67,7 @@ const skins = (...list: [string, SkinPattern, number, number, number][]): SkinDe
   const prices = [4000, 9000, 22000, 60000, 140000];
   return list.map(([name, pattern, a, b, c], i) => ({
     id: name.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-'),
-    name, pattern, colors: [a, b, c] as const, price: prices[i],
+    name: tr(name), pattern, colors: [a, b, c] as const, price: prices[i],
   }));
 };
 
@@ -76,7 +77,7 @@ const KNIFE: AttachmentSlot[] = ['blade', 'handle'];
 
 export const WEAPONS: readonly WeaponDef[] = [
   {
-    id: 'k9', name: 'K9', cls: 'pistol', slot: 'sidearm', price: 0,
+    id: 'k9', name: 'Wächter 9', cls: 'pistol', slot: 'sidearm', price: 0,
     desc: 'Zuverlässige Dienstpistole. Leicht und genau, aber wenig Schaden.',
     base: { damage: 30, interval: 0.17, magazine: 12, reloadTime: 1.5, spread: 0.012, range: 40, noiseRadius: 38, semi: true, mobility: 1 },
     slots: SHORT,
@@ -141,7 +142,7 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   // ── Bekannte Pistolen ───────────────────────────────────────────────────
   {
-    id: 'ppk', name: 'Walther PPK', cls: 'pistol', slot: 'sidearm', price: 11000,
+    id: 'ppk', name: 'Diskret 7', cls: 'pistol', slot: 'sidearm', price: 11000,
     desc: 'Flache Taschenpistole. Leise und leicht, aber nur sieben schwache Schuss.',
     base: { damage: 25, interval: 0.18, magazine: 7, reloadTime: 1.25, spread: 0.013, range: 32, noiseRadius: 28, semi: true, mobility: 1.06 },
     slots: SHORT,
@@ -149,7 +150,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     skins: skins(['Smoking', 'plain', 0x17181b, 0x0b0c0e, 0xe8e6df], ['Zigarre', 'wood', 0x5a3219, 0x2a140a, 0xa06a3a], ['Roulette', 'stripes', 0x8f1622, 0x111214, 0xf0ece2], ['Diplomat', 'facets', 0x2a3340, 0x10151c, 0xc9b06a], ['Mitternacht', 'glow', 0x10182c, 0x070b16, 0x7fb4ff]),
   },
   {
-    id: 'glock17', name: 'Glock 17', cls: 'pistol', slot: 'sidearm', price: 14000,
+    id: 'glock17', name: 'Kante 17', cls: 'pistol', slot: 'sidearm', price: 14000,
     desc: 'Leichter Kunststoffrahmen, 17 Schuss, geht nie kaputt. Der Abzug ist etwas unruhig.',
     base: { damage: 28, interval: 0.15, magazine: 17, reloadTime: 1.45, spread: 0.0145, range: 38, noiseRadius: 38, semi: true, mobility: 1.02 },
     slots: SHORT,
@@ -157,7 +158,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     skins: skins(['Betongrau', 'plain', 0x7a7d80, 0x2f3235, 0xd0d2d4], ['Tarnnetz', 'digital', 0x5b6350, 0x23271f, 0xa6a88c], ['Absperrband', 'stripes', 0xf2c200, 0x141516, 0xffffff], ['Türkis', 'facets', 0x1b8f93, 0x0a3a3d, 0xb6f3ef], ['Reaktor', 'glow', 0x14281a, 0x07120b, 0x7dff5a]),
   },
   {
-    id: 'm92', name: 'Beretta 92 FS', cls: 'pistol', slot: 'sidearm', price: 17000,
+    id: 'm92', name: 'Rondine', cls: 'pistol', slot: 'sidearm', price: 17000,
     desc: 'Offener Schlitten und langer Lauf. Ruhig und genau, etwas groß.',
     base: { damage: 31, interval: 0.16, magazine: 15, reloadTime: 1.55, spread: 0.0115, range: 43, noiseRadius: 39, semi: true, mobility: 0.99 },
     slots: SHORT,
@@ -165,7 +166,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     skins: skins(['Brüniert', 'plain', 0x22262b, 0x121417, 0x9aa1a8], ['Olivenhain', 'camo', 0x6b7040, 0x33361f, 0xb9b27a], ['Rosso', 'stripes', 0xa81f24, 0x1a1a1c, 0xf5f1e8], ['Edelstahl', 'brushed', 0xb4bac0, 0x565c62, 0xeef1f3], ['Engelsfeuer', 'glow', 0x2a1a10, 0x120a06, 0xffc46b]),
   },
   {
-    id: 'm1911', name: 'Colt M1911', cls: 'pistol', slot: 'sidearm', price: 21000,
+    id: 'm1911', name: 'Major 45', cls: 'pistol', slot: 'sidearm', price: 21000,
     desc: 'Schweres Kaliber aus massivem Stahl. Kräftig, aber nur acht Schuss.',
     base: { damage: 47, interval: 0.2, magazine: 8, reloadTime: 1.5, spread: 0.0115, range: 42, noiseRadius: 43, semi: true, mobility: 0.99 },
     slots: SHORT,
@@ -173,7 +174,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     skins: skins(['Nussgriff', 'plain', 0x3a3e43, 0x6b3f22, 0xc9ccd0], ['Veteran', 'rust', 0x6d6f70, 0x7a4526, 0x35241a], ['Elfenbein', 'marble', 0xeae4d4, 0xb39f7a, 0xc9a24a], ['Gravur', 'damascus', 0xa7adb3, 0x40454a, 0xe2e6e9], ['Donnerwetter', 'glow', 0x1c2238, 0x0a0e1b, 0x8fc6ff]),
   },
   {
-    id: 'p226', name: 'SIG Sauer P226', cls: 'pistol', slot: 'sidearm', price: 25000,
+    id: 'p226', name: 'Präfekt', cls: 'pistol', slot: 'sidearm', price: 25000,
     desc: 'Dienstpistole der Profis. Schießt sich genau und kontrolliert, kostet dafür mehr.',
     base: { damage: 34, interval: 0.165, magazine: 15, reloadTime: 1.55, spread: 0.0095, range: 46, noiseRadius: 40, semi: true, mobility: 0.99 },
     slots: SHORT,
@@ -181,7 +182,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     skins: skins(['Dienstschwarz', 'plain', 0x2a2d31, 0x17191c, 0xb0b5ba], ['Küstenwache', 'stripes', 0x1d4e7a, 0x101d2b, 0xf4f6f8], ['Geröll', 'digital', 0x847b6c, 0x3c372f, 0xc8bfae], ['Titan', 'brushed', 0x8f979f, 0x3e444a, 0xd9dee2], ['Polarnacht', 'glow', 0x121d2e, 0x080d16, 0x6fe3ff]),
   },
   {
-    id: 'deagle', name: 'Desert Eagle', cls: 'pistol', slot: 'sidearm', price: 58000,
+    id: 'deagle', name: 'Koloss 50', cls: 'pistol', slot: 'sidearm', price: 58000,
     desc: 'Riesige Magnum-Pistole. Wirft jeden um, tritt aber wie ein Pferd.',
     base: { damage: 90, interval: 0.36, magazine: 7, reloadTime: 2, spread: 0.017, range: 55, noiseRadius: 54, semi: true, mobility: 0.94 },
     slots: SHORT,
@@ -190,7 +191,7 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   // ── Bekannte Maschinenpistolen und Flinten ──────────────────────────────
   {
-    id: 'uzi', name: 'Uzi', cls: 'smg', slot: 'primary', price: 42000,
+    id: 'uzi', name: 'Zikade', cls: 'smg', slot: 'primary', price: 42000,
     desc: 'Blechkasten mit Klappschaft. Billig, robust und wild streuend.',
     base: { damage: 21, interval: 0.1, magazine: 32, reloadTime: 1.95, spread: 0.026, range: 30, noiseRadius: 38, mobility: 0.98 },
     slots: LONG,
@@ -198,7 +199,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     skins: skins(['Parkettgrau', 'plain', 0x4b4f53, 0x212427, 0xb4b8bc], ['Achtziger', 'stripes', 0xff4f8b, 0x1c1740, 0x35e0e8], ['Negev', 'camo', 0xbc9f6c, 0x6d5735, 0xe1d0a2], ['Kupfer', 'brushed', 0xb8713f, 0x5a3118, 0xf0b98a], ['Videothek', 'glow', 0x241036, 0x0f0619, 0xff5fe0]),
   },
   {
-    id: 'mp5', name: 'HK MP5', cls: 'smg', slot: 'primary', price: 88000,
+    id: 'mp5', name: 'Natter 5', cls: 'smg', slot: 'primary', price: 88000,
     desc: 'Die Maschinenpistole der Spezialkräfte. Schnell und erstaunlich genau.',
     base: { damage: 24, interval: 0.075, magazine: 30, reloadTime: 2.1, spread: 0.0155, range: 39, noiseRadius: 38, mobility: 0.96 },
     slots: LONG,
@@ -206,7 +207,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     skins: skins(['Einsatzschwarz', 'plain', 0x2b2f33, 0x17191b, 0x9da3a8], ['Rauhreif', 'splinter', 0xd7dee3, 0x5b6d7c, 0x93a8b8], ['Schlangengrube', 'snake', 0x6d8a4a, 0x26331a, 0xc8d69a], ['Karbon rot', 'carbon', 0x3a1518, 0x14080a, 0xc9323a], ['Sirene', 'glow', 0x101a38, 0x070c1c, 0x4f8cff]),
   },
   {
-    id: 'p90', name: 'FN P90', cls: 'smg', slot: 'primary', price: 135000,
+    id: 'p90', name: 'Libelle 50', cls: 'smg', slot: 'primary', price: 135000,
     desc: 'Bullpup mit 50 Schuss quer auf dem Rücken. Sehr schnell, einzeln wenig Wirkung.',
     base: { damage: 20, interval: 0.067, magazine: 50, reloadTime: 2.6, spread: 0.0195, range: 42, noiseRadius: 38, mobility: 0.97 },
     slots: LONG,
@@ -214,7 +215,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     skins: skins(['Laborweiß', 'plain', 0xd6d9dc, 0x4c5157, 0x8f979e], ['Hornisse', 'stripes', 0xf0b400, 0x17140c, 0xfff1c0], ['Korallenriff', 'splatter', 0x1d8fa3, 0xff7a59, 0xf7e6c8], ['Opal', 'fade', 0x6fd6e0, 0xb48cf0, 0xf7a8c8], ['Plasma', 'glow', 0x1a1038, 0x0a0619, 0xa56bff]),
   },
   {
-    id: 'spas12', name: 'SPAS-12', cls: 'shotgun', slot: 'primary', price: 98000,
+    id: 'spas12', name: 'Riegel 12', cls: 'shotgun', slot: 'primary', price: 98000,
     desc: 'Halbautomatische Kampfflinte. Schießt so schnell du abdrückst, ist aber schwer.',
     base: { damage: 14, interval: 0.42, magazine: 8, reloadTime: 3.7, spread: 0.082, range: 17, noiseRadius: 48, pellets: 9, semi: true, mobility: 0.89 },
     slots: LONG,
@@ -223,7 +224,7 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   // ── Bekannte Gewehre ────────────────────────────────────────────────────
   {
-    id: 'ak47', name: 'AK-47', cls: 'rifle', slot: 'primary', price: 105000,
+    id: 'ak47', name: 'Karat 47', cls: 'rifle', slot: 'primary', price: 105000,
     desc: 'Holz, Stahl und viel Wucht. Trifft hart, verzieht dafür kräftig.',
     base: { damage: 42, interval: 0.1, magazine: 30, reloadTime: 2.5, spread: 0.021, range: 58, noiseRadius: 52, mobility: 0.89 },
     slots: LONG,
@@ -231,7 +232,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     skins: skins(['Buchenholz', 'plain', 0x2e3236, 0x8a4f26, 0xb9bdc1], ['Steppe', 'camo', 0xa88b58, 0x5c4826, 0xd8c493], ['Roter Lack', 'brushed', 0xb0181e, 0x3c0709, 0xffb0a0], ['Hinterhof', 'splatter', 0x2a2c2e, 0xf2c200, 0x2fb0d0], ['Feuervogel', 'glow', 0x3a0f0a, 0x190604, 0xff8a2a]),
   },
   {
-    id: 'm4a1', name: 'Colt M4A1', cls: 'rifle', slot: 'primary', price: 150000,
+    id: 'm4a1', name: 'Kompass 4', cls: 'rifle', slot: 'primary', price: 150000,
     desc: 'Leichtes, sehr vielseitiges Sturmgewehr. Schnell und genau, je Treffer etwas schwächer.',
     base: { damage: 32, interval: 0.08, magazine: 30, reloadTime: 2.1, spread: 0.0125, range: 62, noiseRadius: 48, mobility: 0.92 },
     slots: LONG,
@@ -239,7 +240,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     skins: skins(['Zinkgrau', 'plain', 0x3b4045, 0x1b1e21, 0xa6acb2], ['Lehmboden', 'digital', 0xa88f68, 0x57462e, 0xd8c8a4], ['Kirschblüte', 'koi', 0xf4e6ea, 0xe56a94, 0x7c2742], ['Sechseck', 'hex', 0x22303c, 0x0b1218, 0x53c0e8], ['Ultraviolett', 'glow', 0x1a0f33, 0x0b0617, 0xc07bff]),
   },
   {
-    id: 'aug', name: 'Steyr AUG', cls: 'rifle', slot: 'primary', price: 165000,
+    id: 'aug', name: 'Alpin 77', cls: 'rifle', slot: 'primary', price: 165000,
     desc: 'Bullpup mit langem Lauf auf kurzer Länge. Hält sehr gut die Linie, lädt aber langsam nach.',
     base: { damage: 33, interval: 0.088, magazine: 30, reloadTime: 2.7, spread: 0.0108, range: 70, noiseRadius: 48, mobility: 0.91, zoom: 1.5 },
     slots: LONG,
@@ -247,7 +248,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     skins: skins(['Alpengrün', 'plain', 0x5f6b45, 0x24272a, 0xb7bf9a], ['Gipfelschnee', 'splinter', 0xe8edf0, 0x6a7a86, 0xb3c2cc], ['Almhütte', 'wood', 0x8a5a30, 0x40240f, 0xc08a52], ['Smaragdader', 'marble', 0x0f5a3c, 0x062b1c, 0xe0c060], ['Nordwand', 'ice', 0x9fd4ec, 0x2f6f96, 0xffffff]),
   },
   {
-    id: 'svd', name: 'Dragunow SVD', cls: 'sniper', slot: 'primary', price: 195000,
+    id: 'svd', name: 'Tundra 63', cls: 'sniper', slot: 'primary', price: 195000,
     desc: 'Halbautomatisches Scharfschützengewehr. Schnelle Folgeschüsse, aber kein sicherer Einzeltreffer.',
     base: { damage: 92, interval: 0.42, magazine: 10, reloadTime: 2.9, spread: 0.048, aimFactor: 0.02, zoom: 3, range: 110, noiseRadius: 54, semi: true, mobility: 0.86 },
     slots: LONG,
@@ -255,7 +256,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     skins: skins(['Schichtholz', 'plain', 0x2c3034, 0x9a5a2c, 0xb4b9be], ['Taiga', 'woodland', 0x3f4f3a, 0x1c2419, 0x8b8a5f], ['Altsilber', 'brushed', 0x9aa0a5, 0x44494e, 0xe0e4e7], ['Wolfsfell', 'tiger', 0x8d9196, 0x2a2d31, 0xd9dcdf], ['Nordlicht', 'glow', 0x0e2a30, 0x061317, 0x4dffc3]),
   },
   {
-    id: 'awm', name: 'Accuracy AWM', cls: 'sniper', slot: 'primary', price: 270000,
+    id: 'awm', name: 'Horizont 8', cls: 'sniper', slot: 'primary', price: 270000,
     desc: 'Repetiergewehr für extreme Entfernung. Ein Treffer genügt, jeder Fehlschuss kostet Zeit.',
     base: { damage: 165, interval: 1.4, magazine: 5, reloadTime: 3.3, spread: 0.064, aimFactor: 0.006, zoom: 4, range: 140, noiseRadius: 57, semi: true, mobility: 0.82 },
     slots: LONG,
@@ -263,7 +264,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     skins: skins(['Moosgrün', 'plain', 0x4f5a3c, 0x23262a, 0xa5ab8a], ['Frostschutz', 'digital', 0xdfe5e8, 0x6b7780, 0xa9b6be], ['Drachenlinie', 'scales', 0x8c1f2a, 0x2c0a0e, 0xf0b04a], ['Lapislazuli', 'marble', 0x1c3f93, 0x0a1a42, 0xe8c25a], ['Komet', 'galaxy', 0x0e0a24, 0x2f6bd6, 0xffd27a]),
   },
   {
-    id: 'm82', name: 'Barrett M82', cls: 'sniper', slot: 'primary', price: 390000,
+    id: 'm82', name: 'Bastion 82', cls: 'sniper', slot: 'primary', price: 390000,
     desc: 'Großkaliber gegen Material. Verheerend, riesig, und die ganze Stadt hört es.',
     base: { damage: 220, interval: 0.95, magazine: 10, reloadTime: 4.3, spread: 0.085, aimFactor: 0.011, zoom: 4, range: 150, noiseRadius: 66, semi: true, mobility: 0.68 },
     slots: LONG,
@@ -271,7 +272,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     skins: skins(['Khaki', 'plain', 0xa38f66, 0x4a4030, 0xd8c9a0], ['Flugfeld', 'stripes', 0x6b7278, 0x23272b, 0xf2c200], ['Savanne', 'tiger', 0xc79a4a, 0x2b1c0c, 0xe8c984], ['Panzerstahl', 'damascus', 0x7d858c, 0x2c3136, 0xb9c1c8], ['Sonnensturm', 'lava', 0x20120c, 0xff7a10, 0xffe07a]),
   },
   {
-    id: 'm249', name: 'FN M249', cls: 'lmg', slot: 'primary', price: 320000,
+    id: 'm249', name: 'Walze 100', cls: 'lmg', slot: 'primary', price: 320000,
     desc: 'Gurtgespeistes Maschinengewehr mit 100 Schuss. Hält ganze Straßen auf, bewegt sich wie ein Schrank.',
     base: { damage: 31, interval: 0.078, magazine: 100, reloadTime: 6, spread: 0.03, range: 58, noiseRadius: 53, mobility: 0.71 },
     slots: LONG,

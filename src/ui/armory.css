@@ -122,3 +122,5 @@
 
 @media (max-width: 1180px) { .ar-head { grid-template-columns: auto auto; } .ar-head p { grid-row: 2; grid-column: 1 / -1; max-width: none; } .ar-carry { justify-content: flex-end; } }
 @media (max-height: 760px) { .ar-mut p { display: none; } .ar-money { padding-top: 8px; } .st { padding-top: 2px; } .ar-card p { min-height: 44px; } }
+/* Kleine Rahmen auf Spieleseiten (ab 800 × 450): alles gleichmäßig verkleinern statt abschneiden */
+@media (max-width: 1000px), (max-height: 540px) { #armory-overlay { zoom: 0.7; } .ar-carry em { max-width: none; } }

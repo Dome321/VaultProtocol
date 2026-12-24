@@ -3,6 +3,7 @@ import type { MissionPlan } from '../core/planboard';
 import { paintPlan } from '../ui/planMap';
 import { DEFAULT_FIT, type CharacterFit } from '../core/character';
 import { createCharacter } from './models/character';
+import { createFpsDowngradeTracker, evaluateFpsDowngrade, getLastManualQualityChangeMs, getQualityPreset, onQualityChange, pixelRatio, setQualityLevel } from './quality';
 import * as THREE from 'three';
 import {
   CELL, footprint, displayed, furnitureById, HQ_HEIGHT, hqSpawn, type HqDef, type HqLayout, type PlacedItem, type Rotation, type Surface, type VehicleId,
@@ -163,11 +164,16 @@ export class HqScene {
   private vehicleId: VehicleId | null = null;
   private view: HqView = { kind: 'self' };
   private time = 0;
+  /** Beim Abräumen der Szene aufrufen. */
+  readonly offQuality: () => void;
+  private readonly fps = createFpsDowngradeTracker();
+  private lastFrame = 0;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.shadowMap.enabled = true;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: getQualityPreset().level !== 'minimal', powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(pixelRatio());
+    this.renderer.shadowMap.enabled = getQualityPreset().shadowsEnabled;
+    this.offQuality = onQualityChange((p) => this.renderer.setPixelRatio(pixelRatio(p)));
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -540,6 +546,11 @@ export class HqScene {
   }
 
   render(dt: number): void {
+    // Schon das Menü merkt, wenn der Rechner nicht mitkommt: So startet der erste Überfall gleich flüssig
+    const now = performance.now();
+    const slower = evaluateFpsDowngrade(this.fps, (now - this.lastFrame) / 1000, getQualityPreset().level, now, getLastManualQualityChangeMs());
+    this.lastFrame = now;
+    if (slower) setQualityLevel(slower, { auto: true });
     this.time += dt;
     const t = this.time;
     if (this.view.kind !== 'walk') this.moveCamera(dt);

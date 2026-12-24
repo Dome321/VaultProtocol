@@ -95,6 +95,18 @@ describe('Koop-Lockstep (C56)', () => {
     expect(sessions[0].operatives[1].pos).toBe(frozen);
   });
 
+  it('Server weg: der Einsatz läuft allein weiter', () => {
+    const c = new LockstepClient(0, cfg);
+    c.sendInput(inputOf(0, 0));
+    expect(c.canStep()).toBe(false);
+    c.receive({ t: 'left', index: 1 }); // nur ein Mitspieler weg: weiter auf den Server warten
+    c.sendInput(inputOf(0, 1));
+    expect(c.canStep()).toBe(false);
+    c.receive({ t: 'left', index: -1 });
+    expect(c.sendInput(inputOf(0, 2))).toEqual([]);
+    expect(c.canStep()).toBe(true);
+  });
+
   it('füllt die Anlauf-Ticks mit der ersten Eingabe und schickt danach je Frame genau eine weitere', () => {
     const c = new LockstepClient(0, cfg);
     expect(c.sendInput(inputOf(0, 0)).map((m) => (m.t === 'input' ? m.tick : -1))).toEqual([0, 1, 2, 3]);

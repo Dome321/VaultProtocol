@@ -34,7 +34,7 @@ const OBEN: Annex = {
     wall(-20, 22, -16.8, 22), wall(-15.2, 22, -9.8, 22), wall(-8.2, 22, -6, 22),
     door('direktionDoor', -16, 22, 'x', 1.6), door('technikDoor', -9, 22, 'x', 1.6, 'security'),
     wall(-12, 22, -12, 30),
-    item('spieltisch', -16.4, 16.9, 2.8, 0.9, 1.5, { face: 's' }), item('spieltisch', -16.4, 19.9, 2.8, 0.9, 1.5, { face: 's' }), item('spieltisch', -9.4, 18.9, 2.8, 0.9, 1.5, { face: 's' }),
+    item('spieltisch', -16.4, 16.3, 2.8, 0.9, 1.5, { face: 's' }), item('spieltisch', -16.4, 19.1, 2.8, 0.9, 1.5, { face: 's' }), item('spieltisch', -9.4, 18.9, 2.8, 0.9, 1.5, { face: 's' }),
     item('barschrank', -12.6, 21.6, 3.2, 2.2, 0.5, { face: 's' }), item('sofa', -19.4, 18.3, 0.9, 0.9, 2.4),
     item('schreibtisch', -16.4, 27.4, 2.6, 0.8, 1.2, { face: 'n' }), item('aktenregal', -12.4, 26, 0.5, 2.2, 3.4), item('sofa', -19.4, 25, 0.9, 0.9, 2.4), item('tresor', -19.2, 29.4, 1, 1.4, 0.8, { face: 's' }),
     item('serverschrank', -11.5, 26.6, 0.7, 2.2, 3), item('konsole', -8.6, 29.3, 2.6, 1.1, 0.9, { face: 's' }),

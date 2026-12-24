@@ -52,6 +52,9 @@ Protocol</h1><p id="ld-tip"></p></div>
   </div>
   <script>
     (function () {
+      // Gleiche Regel wie src/i18n/lang.ts: gewählte Sprache, sonst die des Browsers
+      var l = null; try { l = localStorage.getItem('vaultprotocol.lang'); } catch (e) { /* gesperrt */ }
+      if ((l || navigator.language || '').slice(0, 2).toLowerCase() !== 'de') { document.documentElement.lang = 'en'; document.getElementById('loader').setAttribute('aria-label', 'Loading'); }
       var f = document.getElementById('ld-face'), s = '';
       for (var i = 0; i < 100; i++) s += '<path d="M0-70v' + (i % 10 ? (i % 5 ? 4 : 7) : 10) + '" stroke="#fff" stroke-width="' + (i % 10 ? 0.6 : 1.4) + '" transform="rotate(' + i * 3.6 + ')"/>' + (i % 10 ? '' : '<text transform="rotate(' + i * 3.6 + ')" y="-51" text-anchor="middle" fill="#fff" style="font:700 8px \'Barlow Condensed\'">' + i + '</text>');
       f.insertAdjacentHTML('beforeend', s);
