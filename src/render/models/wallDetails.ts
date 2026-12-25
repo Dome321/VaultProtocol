@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MissionDefinition } from '../../core/mission';
+import { BOARD_TEXTS, type BoardText } from './boardTexts';
 import { batchStaticGroup } from './staticBatch';
 
 /**
@@ -267,7 +268,7 @@ function makeExitSignTexture(): THREE.CanvasTexture {
   return t;
 }
 
-function makeMissionPosterTexture(pal: MissionPalette, variant: 0 | 1 | 2): THREE.CanvasTexture {
+function makeMissionPosterTexture(pal: MissionPalette, text: BoardText, variant: 0 | 1 | 2): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 384;
   c.height = 256;
@@ -290,52 +291,38 @@ function makeMissionPosterTexture(pal: MissionPalette, variant: 0 | 1 | 2): THRE
   ctx.font = "600 13px 'Barlow Condensed', sans-serif";
   ctx.fillText(pal.sub, 24, 74);
 
-  if (variant === 0) {
-    // Schematische Grundriss-/Sektorgrafik
-    ctx.strokeStyle = pal.accent;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(26, 94, 152, 126);
-    ctx.strokeRect(42, 112, 58, 42);
-    ctx.strokeRect(108, 112, 54, 90);
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fillRect(42, 162, 58, 40);
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '14px Consolas, monospace';
-    ctx.fillText('ZONE A  [OK]', 196, 120);
-    ctx.fillText('ZONE B  [CODE]', 196, 148);
-    ctx.fillText('TRESOR  [SICHER]', 196, 176);
-    ctx.fillText('NOTRUF  [AKTIV]', 196, 204);
-  } else if (variant === 1) {
-    // Balken-/Info-Zeilen
-    const labels = ['01 KONTROLLE: DURCHGÄNGIG', '02 AUSWEISPFLICHT: AKTIV', '03 KAMERA-NETZ: ONLINE', '04 WACHWECHSEL: 22:00'];
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '15px Consolas, monospace';
-    labels.forEach((lbl, i) => {
+  if (variant < 2) {
+    // Vier Zeilen: Bezeichnung links, Wert rechtsbündig
+    (variant === 0 ? text.sector : text.info).forEach(([label, value], i) => {
+      const y = 114 + i * 34;
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillRect(24, y + 10, 336, 1);
+      ctx.font = "600 21px 'Barlow Condensed', sans-serif";
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText(label, 24, y);
       ctx.fillStyle = pal.accent;
-      ctx.fillRect(26, 102 + i * 32, 10, 14);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillText(lbl, 46, 115 + i * 32);
+      ctx.textAlign = 'right';
+      ctx.fillText(value, 360, y);
+      ctx.textAlign = 'left';
     });
   } else {
-    // Warnsymbol & Sicherheitsregel
+    // Warnsymbol und Regel
     ctx.strokeStyle = pal.accent;
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(76, 106);
-    ctx.lineTo(122, 198);
-    ctx.lineTo(30, 198);
+    ctx.moveTo(66, 116);
+    ctx.lineTo(104, 190);
+    ctx.lineTo(28, 190);
     ctx.closePath();
     ctx.stroke();
     ctx.fillStyle = pal.accent;
-    ctx.font = 'bold 40px Consolas, monospace';
-    ctx.fillText('!', 65, 184);
-    ctx.fillStyle = '#f1f5f9';
-    ctx.font = "bold 16px 'Barlow Condensed', sans-serif";
-    ctx.fillText('ZUTRITT GEREGELT', 148, 128);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '14px Consolas, monospace';
-    ctx.fillText('SCHLÜSSELKARTE BEREITHALTEN', 148, 162);
-    ctx.fillText('SICHTKONTAKT BEWAHREN', 148, 190);
+    ctx.fillRect(63, 138, 6, 26);
+    ctx.fillRect(63, 171, 6, 6);
+    text.rule.forEach((line, i) => {
+      ctx.fillStyle = i ? '#cbd5e1' : '#f1f5f9';
+      ctx.font = `${i ? 600 : 800} ${i ? 18 : 21}px 'Barlow Condensed', sans-serif`;
+      ctx.fillText(line, 124, 130 + i * 32, 238);
+    });
   }
 
   const t = new THREE.CanvasTexture(c);
@@ -494,6 +481,8 @@ export function buildMissionWallDetails(
       // Sperrbereiche auf dieser Wandseite sammeln (Querwände, Türen, große Möbel, Interaktionen, feste Schilder)
       const blockedFull: Span[] = [];
       const blockedLower: Span[] = [];
+      // Leisten laufen bis an Querwand und Türrahmen, Tafeln und Pfeiler halten Abstand
+      const blockedTrim: Span[] = [];
 
       const projectU = (px: number, pz: number): number =>
         (px - w.pos.x) * tAxisX + (pz - w.pos.z) * tAxisZ;
@@ -510,6 +499,7 @@ export function buildMissionWallDetails(
         if (dn + oLenAlongN / 2 > faceDist - 0.05 && dn - oLenAlongN / 2 < faceDist + 0.35) {
           const u = projectU(o.pos.x, o.pos.z);
           blockedFull.push({ start: u - oLenAlongT / 2 - 0.25, end: u + oLenAlongT / 2 + 0.25 });
+          blockedTrim.push({ start: u - oLenAlongT / 2, end: u + oLenAlongT / 2 });
         }
       }
 
@@ -520,6 +510,7 @@ export function buildMissionWallDetails(
           const dSpanT = alongX ? d.size.x : d.size.z;
           const u = projectU(d.pos.x, d.pos.z);
           blockedFull.push({ start: u - dSpanT / 2 - 0.35, end: u + dSpanT / 2 + 0.35 });
+          blockedTrim.push({ start: u - dSpanT / 2 - 0.14, end: u + dSpanT / 2 + 0.14 });
         }
       }
 
@@ -552,12 +543,13 @@ export function buildMissionWallDetails(
             blockedLower.push({ start: u - rz.radius, end: u + rz.radius });
           } else {
             blockedFull.push({ start: u - rz.radius, end: u + rz.radius });
+            blockedTrim.push({ start: u - rz.radius, end: u + rz.radius });
           }
         }
       }
 
       const margin = 0.45;
-      const openForTrim = subtractIntervals(-len / 2 + margin, len / 2 - margin, blockedFull);
+      const openForTrim = subtractIntervals(-len / 2 + 0.004, len / 2 - 0.004, blockedTrim);
       const openForDecor = subtractIntervals(
         -len / 2 + margin,
         len / 2 - margin,
@@ -579,7 +571,7 @@ export function buildMissionWallDetails(
       if (trimY > 1.8 && !outside) {
         for (const seg of openForTrim) {
           const segLen = seg.end - seg.start;
-          if (segLen < 1.0) continue;
+          if (segLen < 0.3) continue;
           const midU = (seg.start + seg.end) / 2;
           trims.push(toWorld(midU, trimY, 0.022, segLen, 0.075, 0.038));
           if (height >= 2.8) {
@@ -764,7 +756,7 @@ export function buildMissionWallDetails(
     atlas.height = 256;
     const actx = atlas.getContext('2d')!;
     for (let v = 0; v < 3; v++) {
-      const t = makeMissionPosterTexture(pal, v as 0 | 1 | 2);
+      const t = makeMissionPosterTexture(pal, BOARD_TEXTS[mid] ?? BOARD_TEXTS['m01-lindenhof'], v as 0 | 1 | 2);
       const src = t.image as HTMLCanvasElement;
       actx.drawImage(src, v * 384, 0);
       t.dispose();

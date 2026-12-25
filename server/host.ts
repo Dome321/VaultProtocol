@@ -28,6 +28,8 @@ export interface HostOptions {
   password?: string | null;
   /** Meldungen für den Gastgeber (Konsole). */
   warn?: (de: string, english: string) => void;
+  /** Meldungen des Spiels an das Startprogramm (`src/ui/exe.ts`), nur von diesem PC. */
+  signal?: (what: 'start' | 'quit', value: string) => void;
   /** Weitere Wege in die Lobby, z. B. der Tunnel über Steam. */
   upgrade?: (path: string, ws: WebSocket) => boolean;
 }
@@ -48,7 +50,7 @@ export interface GameHost {
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg',
+  '.png': 'image/png', '.avif': 'image/avif', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg',
 };
 
 /** Startet den Server. Der Rückgabewert führt zur Lobby (`hub`) für alles, was nicht über das Netz kommt. */
@@ -96,6 +98,13 @@ export async function startHost(opts: HostOptions): Promise<GameHost> {
       const near = isPrivateAddress(originOf(req).address);
       res.writeHead(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ build: BUILD, games: near ? discovery?.list() ?? [] : [] }));
+      return;
+    }
+    if (req.method === 'POST' && (pathname === '/start' || pathname === '/quit')) {
+      // Nur die eigene Seite darf das: Eine fremde Webseite im selben Browser nennt eine andere Herkunft
+      const own = originOf(req).local && req.headers.origin === `http://${req.headers.host}`;
+      if (own) opts.signal?.(pathname === '/quit' ? 'quit' : 'start', (req.url ?? '').split('?')[1] ?? '');
+      res.writeHead(own ? 204 : 403).end();
       return;
     }
     // Eigenes Programm: Das Spiel kommt dort aus dem Paket. Nach außen gibt es nur Spielsuche und Lobby

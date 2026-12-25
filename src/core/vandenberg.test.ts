@@ -108,6 +108,19 @@ describe('Zwei-Schlüssel-Regel', () => {
     expect(s.completed.has('vault')).toBe(true);
   });
 
+  it('wer beim zweiten Schlüssel ankommt, darf ihn in Ruhe drehen; loslassen lässt die Uhr weiterlaufen', () => {
+    const run = (letGo: boolean) => {
+      const s = new HeistSession(bank({ guards: [] }), () => false, undefined, { loadout: ['badge'] });
+      hold(s, at(vec3(-5, 1, -1), vec3(-6, 1.2, 0)), 1.1);
+      for (let t = 0; t < 4.6; t += DT) s.update(DT, at(vec3(0, 1, -1), vec3(6, 1.2, 0)));
+      const ev = hold(s, at(vec3(5, 1, -1), vec3(6, 1.2, 0)), letGo ? 0.3 : 1.1);
+      if (letGo) for (let t = 0; t < 1; t += DT) ev.push(...s.update(DT, at(vec3(5, 1, -1), vec3(6, 1.2, 0))).events);
+      return ev.map((e) => e.type);
+    };
+    expect(run(false)).toContain('opened');
+    expect(run(true)).toContain('dualKeyExpired');
+  });
+
   it('zu langsam → beide springen zurück und sind wieder benutzbar', () => {
     const s = new HeistSession(bank({ guards: [] }), () => false, undefined, { loadout: ['badge'] });
     hold(s, at(vec3(-5, 1, -1), vec3(-6, 1.2, 0)), 1.1);
@@ -159,9 +172,10 @@ describe('Level „Privatbank Vandenberg“ (Greybox)', async () => {
     let len = 0;
     for (let i = 1; i < path.length; i++) len += Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
     expect(len).toBeGreaterThan(10);
-    // Sprint (5,6 m/s, render/player.ts) + 1 s Haltezeit passt ins Fenster, Gehen (3,3 m/s) nicht
-    expect(len / 5.6 + 1, `Weg ${len.toFixed(1)} m`).toBeLessThan(a.effect.dualKey!.window);
-    expect(len / 3.3 + 1, `Weg ${len.toFixed(1)} m`).toBeGreaterThan(a.effect.dualKey!.window);
+    // Beim Drehen steht die Uhr, es zählt nur der Weg plus halbe Sekunde zum Umdrehen:
+    // Sprint (5,6 m/s, render/player.ts) reicht auch mit schwerer Waffe, Gehen (3,3 m/s) nicht
+    expect(len / (5.6 * 0.7) + 0.5, `Weg ${len.toFixed(1)} m`).toBeLessThan(a.effect.dualKey!.window);
+    expect(len / 3.3 + 0.5, `Weg ${len.toFixed(1)} m`).toBeGreaterThan(a.effect.dualKey!.window);
   });
 
   it('lautloser Durchlauf: Prokurist ausschalten, Schleuse, beide Schlüssel, Gold zum Aufzug', () => {

@@ -16,7 +16,6 @@ import { Guide } from './core/guide';
 import { gainXp, lentShare, xpLines, type LevelGain, type XpLine } from './core/level';
 import { ACHIEVEMENT_XP, collectAchievements, type Achievement } from './core/achievements';
 import { STORY, StoryRadio } from './core/story';
-import { warmVoices } from './audio/calls';
 import { bookSpecial, SPECIAL_LABEL, specialFor, type Special, type SpecialKind, type SpecialResult } from './core/specials';
 import { hashSeed } from './core/math';
 import { isHeistMode, TIME_LIMIT, type HeistMode } from './core/modes';
@@ -60,6 +59,7 @@ import { clickToPlay } from './ui/clickToPlay';
 import { PlayerController } from './render/player';
 import { pixelRatio } from './render/quality';
 import { GreyboxScene } from './render/scene';
+import { reportStart } from './ui/exe';
 import { loader, nextPaint } from './ui/loader';
 import { watchUiSounds } from './audio/uiSounds';
 import { heistAudio } from './audio/sound';
@@ -173,7 +173,7 @@ function boot(): void {
         else sessionStorage.removeItem(DAILY_KEY);
         if (quick) sessionStorage.setItem(QUICK_KEY, JSON.stringify(quick));
         else sessionStorage.removeItem(QUICK_KEY);
-        void loader.leave(MISSION_DEFS[missionId].name, () => location.reload());
+        void loader.leave(MISSION_DEFS[missionId], () => location.reload());
       },
     }).catch(fail);
   }
@@ -190,6 +190,7 @@ function backupLegacySave(): void {
 function fail(err: unknown): void {
   console.error(err);
   document.getElementById('loader')?.classList.add('gone');
+  reportStart(1);
   document.body.insertAdjacentHTML('beforeend', `<pre style="position:relative;z-index:1100;color:#ff7a66;padding:20px">${String(err)}</pre>`);
 }
 
@@ -258,7 +259,7 @@ async function startKoop(): Promise<void> {
 async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Promise<void> {
   const first = !testMode && !koop && missionId === FIRST_MISSION && firstRunActive();
   if (!first && !testMode) endFirstRun();
-  loader.begin(MISSION_DEFS[missionId].name);
+  loader.begin(MISSION_DEFS[missionId]);
   await loader.fonts(); // Schilder im Spiel benutzen dieselbe Schrift
   loader.progress(0.08);
   await nextPaint();
@@ -475,7 +476,6 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
   const tale = STORY[mission.id];
   if (tale && !lent && (testMode ? new URLSearchParams(location.search).has('story') : !campaign.missions[mission.id]?.completed)) {
     hud.story = { radio: new StoryRadio(tale), outro: tale.outro };
-    warmVoices();
   }
   /** Zwischen zwei Einsätzen darf CrazyGames Werbung zeigen, sonst nirgends. */
   const between = (): Promise<void> => (WEB && ended() ? portal.ad() : Promise.resolve());
@@ -507,7 +507,7 @@ async function start(missionId: string, testMode: boolean, koop?: KoopMatch): Pr
       sessionStorage.setItem(ACTIVE_MISSION_KEY, next.id);
       sessionStorage.removeItem(DAILY_KEY);
       if (quick) sessionStorage.setItem(QUICK_KEY, JSON.stringify({ mode, lent: !isMissionUnlocked(campaign, next.id), guns: quick.guns }));
-      void between().then(() => loader.leave(next.name, () => location.reload()));
+      void between().then(() => loader.leave(next, () => location.reload()));
       } } : null;
     };
   }

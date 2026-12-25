@@ -25,13 +25,11 @@ const CONTENT = `<h2>Inhalte</h2>
 const PRIVACY = WEB ? `<h2>Datenschutz</h2>
   <p>Das Spiel schickt dem Entwickler nichts.</p>
   <p><b>Auf deinem Gerät</b> liegen Spielstand, Einstellungen und Pläne, bis du sie löschst.</p>
-  <p><b>Auf CrazyGames</b> speichert die Seite denselben Spielstand in deinem Konto, falls du angemeldet bist. Für alles, was die Seite selbst tut, gilt ihre Datenschutzerklärung.</p>
-  <p>Die Funkstimmen spricht dein Gerät selbst.</p>` : `<h2>Datenschutz</h2>
+  <p><b>Auf CrazyGames</b> speichert die Seite denselben Spielstand in deinem Konto, falls du angemeldet bist. Für alles, was die Seite selbst tut, gilt ihre Datenschutzerklärung.</p>` : `<h2>Datenschutz</h2>
   <p>Das Spiel schickt dem Entwickler nichts. Es gibt keine Anmeldung, keine Werbung, keine Auswertung und keine Cookies.</p>
   <p><b>Auf deinem Gerät</b> liegen Spielstand, Einstellungen, Pläne und dein Spielername, bis du sie löschst.</p>
   <p><b>Mit Freunden</b> verbindet sich dein Spiel direkt mit dem PC des Gastgebers. Er bekommt deinen Spielernamen, deine Netzwerkadresse und deine Spielzüge. Im eigenen WLAN sehen andere Spieler sein offenes Spiel mit Name und Spielerzahl.</p>
-  <p>Sperrt der Gastgeber jemanden, merkt sich sein PC Name und Netzwerkadresse, bis er die Sperre aufhebt.</p>
-  <p>Die Funkstimmen spricht dein Gerät selbst.</p>`;
+  <p>Sperrt der Gastgeber jemanden, merkt sich sein PC Name und Netzwerkadresse, bis er die Sperre aufhebt.</p>`;
 
 const STEAM = `<p><b>In der Steam-Cloud</b> liegt derselbe Spielstand, falls du sie eingeschaltet hast. Erfolge und Einladungen laufen über Steam. Dort gilt die Datenschutzerklärung von Valve. Spielst du über Steam mit Freunden, verbindet Steam eure PCs. Dabei kann dein Freund deine Netzwerkadresse sehen.</p>`;
 

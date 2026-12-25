@@ -109,3 +109,21 @@ describe('Wegweiser endet in Reichweite', () => {
     expect(distanceXZ(step!.path.at(-1)!, seal.pos)).toBeLessThan(seal.radius - 0.2);
   });
 });
+
+describe('Alarmierte Wache mit Schlüssel', () => {
+  it('Vandenberg: Drohen wird nur angeboten, solange es noch wirkt', () => {
+    const m = MAPS.find((x) => x.id === 'm05-vandenberg')!;
+    const s = new HeistSession(m, () => false, undefined, { seed: 11 });
+    const g = s.guards.find((x) => x.id === 'Prokurist')!;
+    for (const it of s.interactables) if (it.effect.give) s.inventory.add(it.effect.give);
+    s.inventory.delete(m.guards.find((x) => x.id === g.id)!.fingerprint!);
+    const guide = new Guide(s) as unknown as { resolve(a: unknown, b: unknown, c: Set<string>): { text: string; key?: string } | null };
+    const lock = s.interactables.find((i) => ([] as string[]).concat((i.requires ?? []) as string[]).includes(m.guards.find((x) => x.id === g.id)!.fingerprint!))!;
+    const ask = () => guide.resolve(g.pos, lock, new Set());
+    (g as unknown as { state: string }).state = 'alarmed';
+    expect(ask()).toMatchObject({ key: 'Q' });
+    expect(g.intimidate(0)).toBe(true);
+    expect(ask()?.key).toBeUndefined();
+    expect(ask()?.text).toContain('ausschalten');
+  });
+});

@@ -4,7 +4,6 @@ import type { Vec3 } from '../core/math';
 import type { Block } from '../core/mission';
 import type { Stance } from '../core/perception';
 import { channelVolume } from '../core/settings';
-import { callLine, speak, speakRadio, warmVoices } from './calls';
 import { getUserSettings, onUserSettingsChange } from '../ui/settings';
 import { loadShots, shotSample, SHOT_VOICE } from './shotSamples';
 import type { GunId, KnifeId } from '../core/weaponCatalog';
@@ -422,7 +421,6 @@ export class HeistAudio {
   hush(on: boolean): void {
     if (on === this.hushed) return;
     this.hushed = on;
-    if (on && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
     this.applySilence();
     this.syncWanted();
   }
@@ -904,7 +902,6 @@ export class HeistAudio {
           break;
         case 'policeStage':
           this.playPoliceStage(e.stage);
-          warmVoices();
           break;
         case 'cartRoll':
           this.playCartRoll(Math.hypot(e.pos.x - listenerPos.x, e.pos.z - listenerPos.z), e.load, e.loud);
@@ -916,7 +913,7 @@ export class HeistAudio {
           this.scheduleFilteredNoise(0, 0.001, 0.03, 0.09, 1500, 'bandpass', 4);
           break;
         case 'policeCall':
-          this.playCall(callLine(e.call, e.by), e.by, Math.hypot(e.pos.x - listenerPos.x, e.pos.z - listenerPos.z));
+          this.playCall(Math.hypot(e.pos.x - listenerPos.x, e.pos.z - listenerPos.z));
           break;
         case 'hostageTaken':
           this.playZiptie();
@@ -1806,30 +1803,17 @@ export class HeistAudio {
     if (Math.random() < 0.3) this.playTone(1500 + Math.random() * 300, 1750, 0.09, 0.018 * g, 'sine', 0.08);
   }
 
-  /** Funkspruch: Knacken der Sprechtaste, dann die Stimme; ohne deutsche Stimme bleibt es beim Knacken. */
-  radio(text: string, by: string): void {
+  /** Funkspruch: nur das Knacken der Sprechtaste, der Satz steht als Text im Bild. */
+  radio(): void {
     if (!this.ctx || this.silent) return;
     this.playNoise(0.05, 0.05, 1900, 'bandpass', 0);
     this.playNoise(0.03, 0.035, 2600, 'bandpass', 0.09);
-    speakRadio(text, by, this.effectsVolume * 0.9);
   }
 
-  /** Zuruf: gesprochen, wenn der Rechner eine deutsche Stimme hat, sonst ein gebellter Ruf im gleichen Rhythmus. */
-  private playCall(text: string, by: string, dist: number): void {
+  /** Zuruf der Polizei: leises Funkknacken aus der Nähe, keine Stimme. */
+  private playCall(dist: number): void {
     const near = Math.max(0, 1 - dist / 34);
-    if (near <= 0 || !this.ctx || this.silent) return;
-    this.playNoise(0.03, 0.03 * near, 2400, 'bandpass', 0);
-    if (speak(text, this.effectsVolume * (0.35 + 0.65 * near), by)) return;
-    const base = 118 + (by.length % 4) * 14;
-    const words = text.split(' ').slice(0, 5);
-    let t = 0.03;
-    words.forEach((w, i) => {
-      const len = 0.07 + Math.min(0.14, w.length * 0.012);
-      const top = base * (i === words.length - 1 ? 0.86 : 1.12 - i * 0.04);
-      this.playTone(top * 1.25, top, len, 0.085 * near, 'sawtooth', t);
-      this.playNoise(len * 0.8, 0.05 * near, 700 + (w.charCodeAt(0) % 5) * 260, 'bandpass', t);
-      t += len + 0.045;
-    });
+    if (near > 0) this.playNoise(0.03, 0.03 * near, 2400, 'bandpass', 0);
   }
 
   private playHintChime(): void {

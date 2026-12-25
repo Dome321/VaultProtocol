@@ -164,7 +164,11 @@ export class Guide {
         return spawn?.badge === n || spawn?.fingerprint === n;
       });
       // Alarmierte Wachen lassen sich nicht mehr von hinten überwältigen
-      if (guard && guard.state === 'alarmed' && guard.surrendered <= 0) return this.to(feet, guard.pos, { text: 'Wache mit der Waffe bedrohen oder ausschalten, sie hat den Schlüssel dabei', key: 'Q', how: 'drücken' });
+      if (guard && guard.state === 'alarmed' && guard.surrendered <= 0) {
+        // Drohen klappt nur einmal und nur, solange der Funkspruch noch nicht raus ist
+        if (guard.canIntimidate) return this.to(feet, guard.pos, { text: 'Wache mit der Waffe bedrohen, sie hat den Schlüssel dabei', key: 'Q', how: 'drücken' });
+        return this.to(feet, guard.pos, { text: 'Wache ausschalten und durchsuchen, sie hat den Schlüssel dabei' });
+      }
       if (guard) return this.to(feet, guard.pos, { text: guard.conscious ? 'Wache von hinten überwältigen, sie hat den Schlüssel dabei' : ITEM_VERB[n] ?? 'Wache durchsuchen', key: 'F', how: 'halten' });
       return null;
     }

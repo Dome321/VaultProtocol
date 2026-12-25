@@ -4,6 +4,7 @@ import { DIFFICULTIES, type Difficulty } from '../core/difficulty';
 import type { MissionDefinition } from '../core/mission';
 import { HEIST_CLASSES, isHeistMode, MODES, type HeistClass, type HeistMode } from '../core/modes';
 import { WEAPONS, isMelee, weaponById, type WeaponId } from '../core/weapons';
+import { mapPicture } from './mapPicture';
 import { cash, esc } from './menu';
 
 /**
@@ -16,9 +17,6 @@ export interface QuickChoice {
   /** Zwei Schusswaffen und ein Messer; null = keine. Ohne Angabe die eigene Ausrüstung. */
   guns?: (WeaponId | null)[];
 }
-
-const PICTURES = import.meta.glob<string>('../assets/maps/*.webp', { eager: true, query: '?url', import: 'default' });
-export const mapPicture = (id: string): string => PICTURES[`../assets/maps/${id}.webp`] ?? '';
 
 const LAST_KEY = 'vaultprotocol.quick';
 

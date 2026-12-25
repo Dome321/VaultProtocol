@@ -1,7 +1,14 @@
-/** Ladebild aus `index.html`: Tresorscheibe, Name des Einsatzes, Fortschritt. Bleibt über das Neuladen der Seite hinweg gleich. */
+/** Ladebild aus `index.html`: Bild der Karte (sonst Titelbild), Name des Einsatzes, Tipp, Fortschritt. Bleibt über das Neuladen der Seite hinweg gleich. */
 import { WEB } from '../edition';
 import { portal } from '../web/portal';
 import { heistAudio } from '../audio/sound';
+import { reportStart } from './exe';
+import { mapPicture } from './mapPicture';
+
+/** Wohin geladen wird: ein Einsatz (mit eigenem Bild) oder nur eine Überschrift. */
+export type LoadTarget = string | { id: string; name: string };
+const titleOf = (to: LoadTarget): string => (typeof to === 'string' ? to : to.name);
+const pictureOf = (to: LoadTarget): string => (typeof to === 'string' ? '' : mapPicture(to.id));
 
 const KEY = 'vp.loader';
 const TIPS = [
@@ -33,15 +40,33 @@ function setText(title: string, tip: string): void {
   if (p) p.textContent = tip;
 }
 
+/** Bild geladen und entpackt; erst danach zeigen, sonst blitzt eine leere Fläche auf. */
+const decoded = async (url: string): Promise<void> => {
+  if (url) await Object.assign(new Image(), { src: url }).decode().catch(() => undefined);
+};
+
+function setPicture(url: string): void {
+  const p = el('ld-pic'), want = url ? `url(${JSON.stringify(url)})` : '';
+  if (!p || p.style.backgroundImage === want) return;
+  p.style.backgroundImage = want;
+  // Einblenden statt umspringen: beide Animationen von vorn
+  p.style.animation = 'none';
+  void p.offsetWidth;
+  p.style.animation = '';
+}
+
 export const loader = {
   /** Text setzen, ohne das Bild zu wechseln (nach dem Start der Seite). */
-  begin(title: string): void {
+  begin(to: LoadTarget): void {
+    const title = titleOf(to);
     let tip = '';
     try {
       const kept = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as { title?: string; tip?: string } | null;
       if (kept?.title === title) tip = kept.tip ?? '';
     } catch { /* ohne Tipp */ }
     setText(title, tip || TIPS[Math.floor(Math.random() * TIPS.length)]);
+    const pic = pictureOf(to);
+    void decoded(pic).then(() => setPicture(pic));
     root()?.classList.remove('gone');
     heistAudio.startLoadingMusic();
   },
@@ -52,6 +77,7 @@ export const loader = {
   progress(part: number): void {
     const f = el('ld-fill');
     if (f) f.style.transform = `scaleX(${Math.max(0.03, Math.min(1, part))})`;
+    reportStart(Math.min(part, 0.99));
   },
   /** Alle Schriftschnitte sind geladen; danach springt kein Text mehr um. */
   fonts(): Promise<unknown> {
@@ -62,17 +88,22 @@ export const loader = {
     await wait(260);
     heistAudio.stopLoadingMusic();
     root()?.classList.add('gone');
+    reportStart(1);
     sessionStorage.removeItem(KEY);
     if (WEB) portal.load(false);
   },
   /** Vor einem Seitenwechsel: erst weich abdecken, dann `go`. Die neue Seite beginnt mit demselben Bild. */
-  async leave(title: string, go: () => void): Promise<void> {
+  async leave(to: LoadTarget, go: () => void): Promise<void> {
     portal.keep();
+    const title = titleOf(to), pic = pictureOf(to);
+    // Bild schon holen, solange noch das Spiel zu sehen ist
+    await Promise.race([decoded(pic), wait(400)]);
     const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
     try {
-      sessionStorage.setItem(KEY, JSON.stringify({ title, tip }));
+      sessionStorage.setItem(KEY, JSON.stringify({ title, tip, pic }));
     } catch { /* privater Modus */ }
     setText(title, tip);
+    setPicture(pic);
     this.progress(0.03);
     root()?.classList.add('in');
     root()?.classList.remove('gone');

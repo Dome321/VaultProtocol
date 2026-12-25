@@ -359,7 +359,7 @@ export function createHqGetawayVehicleVisual(vehicleId: VehicleId, baseHeight = 
 
   const beamMat = createSoftLightConeMaterial(0xfff0c2, 0.05);
   const beamGeo = new THREE.CylinderGeometry(0.14, 1.05, 4.0, 12, 1, true);
-  beamGeo.rotateX(Math.PI / 2);
+  beamGeo.rotateX(-Math.PI / 2);
   const leftBeam = new THREE.Mesh(beamGeo, beamMat);
   leftBeam.position.set(-0.56, baseY + 0.66, halfL + 1.95);
   const rightBeam = new THREE.Mesh(beamGeo, beamMat);

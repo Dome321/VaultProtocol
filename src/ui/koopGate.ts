@@ -1,5 +1,6 @@
 import './adminPanel.css';
 import { playerId, type KoopConnection } from '../net/client';
+import { reportStart } from './exe';
 
 const REMOVED = {
   kick: ['Hinausgeworfen', 'Der Gastgeber hat dich aus der Crew geworfen. Du kannst es erneut versuchen.'],
@@ -10,6 +11,7 @@ const REMOVED = {
 /** Der Gastgeber antwortet nicht. */
 export function unreachable(): void {
   document.getElementById('loader')?.classList.add('gone');
+  reportStart(1);
   const el = document.createElement('div');
   el.id = 'koop-gate';
   el.innerHTML = `<form><h2>Nicht erreichbar</h2><p>Der Gastgeber antwortet nicht. Läuft sein Spiel noch, und seid ihr im selben WLAN?</p><button type="submit">Erneut versuchen</button><a href="${location.pathname}">Zurück zum Spiel</a></form>`;

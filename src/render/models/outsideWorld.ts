@@ -174,13 +174,14 @@ function createCityBuildingMaterial(fogColorHex: number): THREE.ShaderMaterial {
       varying float vFaceU;
       varying float vFaceV;
       varying float vBuildingH;
-      varying float vSeed;
+      varying vec2 vSeed;
       varying float vDist;
 
       void main() {
         vNormalLocal = normal;
         vTint = aTint;
-        vSeed = aSeed;
+        // Einmal pro Haus gerundet: im Bildpunkt gerundet kippt der Wert an der Kante und die Fenster rauschen
+        vSeed = vec2(floor(aSeed * 31.0), floor(aSeed * 53.0));
         vShop = aShop;
         vBuildingH = aSize.y;
 
@@ -207,7 +208,7 @@ function createCityBuildingMaterial(fogColorHex: number): THREE.ShaderMaterial {
       varying float vFaceU;
       varying float vFaceV;
       varying float vBuildingH;
-      varying float vSeed;
+      varying vec2 vSeed;
       varying float vDist;
       varying float vShop;
 
@@ -261,7 +262,7 @@ function createCityBuildingMaterial(fogColorHex: number): THREE.ShaderMaterial {
         if (isParapet > 0.5) {
           col = wallCol * 1.16 + vec3(0.02, 0.025, 0.035);
         } else if (inWin) {
-          float seedCell = floor(vSeed * 31.0);
+          float seedCell = floor(vSeed.x + 0.5);
           float h = hash21(vec2(colIdx + seedCell, flrIdx + seedCell * 3.0));
           // Einzelne Fenster wechseln alle ~14 s sauber pro ganzes Fenster um
           float tickStep = mod(uTick, 64.0);
@@ -285,7 +286,7 @@ function createCityBuildingMaterial(fogColorHex: number): THREE.ShaderMaterial {
 
         // Erdgeschoss mit Laden: Schaufenster zwischen Pfeilern, darüber ein Schild
         if (vShop > 0.5 && vFaceV < 3.45) {
-          float seedS = floor(vSeed * 53.0);
+          float seedS = floor(vSeed.y + 0.5);
           float bay = floor(vFaceU / 3.2);
           float u = mod(vFaceU, 3.2);
           vec3 sign = 0.5 + 0.5 * cos(6.2831 * (hash21(vec2(seedS, 3.0)) + vec3(0.0, 0.33, 0.67)));
@@ -1528,7 +1529,7 @@ export function buildOutsideWorld(mission: MissionDefinition): OutsideWorldVisua
   } else if (mid === 'm06-coldvault') {
     // ── M6: Unterirdische Eiskaverne außerhalb x = -22 (Fels aus Prismen, Kühltürme, Stege, Dampf, blaues Licht, KEINE Stadt) ──
     const cavMat = new THREE.MeshStandardMaterial({ color: 0x162231, roughness: 0.92, metalness: 0.08, flatShading: true });
-    const vaultBg = new THREE.Mesh(new THREE.SphereGeometry(95, 16, 12), new THREE.MeshBasicMaterial({ color: 0x050b14, side: THREE.BackSide }));
+    const vaultBg = new THREE.Mesh(new THREE.SphereGeometry(95, 16, 12), new THREE.MeshBasicMaterial({ color: 0x0a1624, side: THREE.BackSide }));
     vaultBg.position.set(-45, 0, 0);
     group.add(vaultBg);
     disposables.push(cavMat, vaultBg.geometry, vaultBg.material as THREE.Material);
@@ -1539,10 +1540,21 @@ export function buildOutsideWorld(mission: MissionDefinition): OutsideWorldVisua
       slopeBoxes.push({ x: -86 + Math.sin(cz) * 4, y: 2, z: cz, sx: 14, sy: 34, sz: 10.5 });
       slopeBoxes.push({ x: -58 + Math.cos(cz) * 8, y: -12.2, z: cz, sx: 10, sy: 4.5 + (Math.abs(cz) % 3), sz: 9 });
     }
-    for (const tz of [-28, 28]) {
+    for (const tz of [-28, 36]) {
       slopeBoxes.push({ x: -55, y: 2, z: tz, sx: 68, sy: 34, sz: 12 });
     }
-    slopeBoxes.push({ x: -55, y: 17.5, z: 0, sx: 70, sy: 5, sz: 72 }); // Felsdecke oben
+    slopeBoxes.push({ x: -55, y: 17.5, z: 4, sx: 70, sy: 5, sz: 80 }); // Felsdecke oben
+
+    // Nordwand gegenüber der Zufahrt: gestaffelte Felspfeiler statt einer glatten Fläche, von unten angestrahlt
+    for (let i = 0; i < 17; i++) {
+      const px = -62 + i * 6.1;
+      const front = 22.7 + (i % 3) * 0.7 + rng() * 0.8;
+      const tall = 13 + rng() * 11;
+      const tone = [0x4a4d52, 0x3e4147, 0x56585c][i % 3];
+      coloredBoxes.push({ x: px, y: tall / 2 - 6, z: front + 4, sx: 5.2 + rng() * 2.4, sy: tall, sz: 8, color: tone, ry: (rng() - 0.5) * 0.16 });
+      coloredBoxes.push({ x: px + 2.6, y: 0.4, z: front + 2.6, sx: 2.6 + rng() * 1.6, sy: 3 + rng() * 2.6, sz: 5.4, color: 0x5d5f63, ry: (rng() - 0.5) * 0.3 });
+      if (i % 3 === 1) emissiveBoxes.push({ x: px, y: 0.12, z: front - 0.24, sx: 1.8, sy: 0.12, sz: 0.12, color: 0x38bdf8 });
+    }
 
     // Industrielle Kühltürme, Metallstege & kryogene blaue Rohre + aufsteigender Dampf
     for (const [kx, kz] of [

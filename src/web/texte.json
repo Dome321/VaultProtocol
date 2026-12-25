@@ -223,9 +223,13 @@
   "Entkomm während eines Großeinsatzes der Polizei, ohne jemanden zu betäuben.",
   "Escape during a full police assault without stunning anyone."
  ],
- "Wache mit der Waffe bedrohen oder ausschalten, sie hat den Schlüssel dabei": [
-  "Wache aufhalten oder betäuben, sie hat den Schlüssel dabei",
-  "Stop the guard or stun them, they carry the key"
+ "Wache mit der Waffe bedrohen, sie hat den Schlüssel dabei": [
+  "Wache aufhalten, sie hat den Schlüssel dabei",
+  "Stop the guard, they carry the key"
+ ],
+ "Wache ausschalten und durchsuchen, sie hat den Schlüssel dabei": [
+  "Wache betäuben und durchsuchen, sie hat den Schlüssel dabei",
+  "Stun and search the guard, they carry the key"
  ],
  "Das Spiel zeigt Raub und Waffengewalt.": [
   "Alle Waffen betäuben nur. Niemand wird verletzt.",

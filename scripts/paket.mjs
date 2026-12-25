@@ -69,7 +69,7 @@ START
 3. Der Browser öffnet das Hauptmenü. Das schwarze Fenster offen lassen, solange gespielt wird.
 
 EINFACHER: VaultProtocol.exe (eigene Datei, enthält alles)
-Doppelklicken genügt. Das Spiel öffnet sich als eigenes Fenster, Schließen beendet alles. Der Spielstand der EXE ist vom Browser getrennt.
+Doppelklicken genügt. Das Spiel öffnet sich im Vollbild, F11 schaltet um. Beenden: im Hauptmenü oder mit Alt+F4. Der Spielstand der EXE ist vom Browser getrennt.
 
 ZUM ERSTEN MAL DABEI?
 Schnellstart > "Tankstelle Nordring" ist der einfachste Überfall. Oben links steht das Ziel, gelbe Pfeile schaltest du mit B ein.
@@ -112,7 +112,7 @@ The game follows the language of your browser. Change it in the main menu: Setti
 3. Your browser opens the main menu. Keep the black window open while you play.
 
 EASIER: VaultProtocol.exe (separate file, contains everything)
-Double-click it. The game opens in its own window, closing it ends everything. Its save is separate from the browser's.
+Double-click it. The game opens in full screen, F11 toggles it. Quit from the main menu or with Alt+F4. Its save is separate from the browser's.
 
 KEYS
 W A S D move, mouse looks, hold F to use, 1 = hands free, 2 = weapon, Q = threaten, B = assists on/off.
@@ -144,6 +144,7 @@ const csc = join(process.env.SystemRoot ?? 'C:\\Windows', 'Microsoft.NET', 'Fram
 const exe = join(release, 'VaultProtocol.exe');
 execFileSync(csc, [
   '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', `/out:${exe}`, `/win32icon:${join(root, 'scripts', 'spiel.ico')}`, `/resource:${zip},spiel.zip`,
-  '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', join(root, 'scripts', 'Starter.cs'),
+  ...['barlow-500.ttf', 'barlow-800.ttf'].map((f) => `/resource:${join(root, 'scripts', 'start', f)},${f}`),
+  '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', join(root, 'scripts', 'start', 'Starter.cs'), join(root, 'scripts', 'start', 'Titelbild.cs'),
 ], { stdio: 'inherit' });
 console.log(`Fertig: ${exe} (${(statSync(exe).size / 1e6).toFixed(1)} MB)`);

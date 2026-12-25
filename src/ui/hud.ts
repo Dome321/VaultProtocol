@@ -709,7 +709,7 @@ export class Hud {
     if (said) {
       this.radioTimer = this.callTimer = StoryRadio.seconds(said.text);
       this.showLine(said.by, said.text);
-      heistAudio.radio(said.text, said.by);
+      heistAudio.radio();
     }
     if (this.callTimer > 0) {
       this.callTimer -= dt;
@@ -1608,7 +1608,7 @@ export class Hud {
 
     this.el.debrief.querySelector<HTMLButtonElement>('[data-debrief="restart"]')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      void loader.leave(s.mission.name, () => location.reload());
+      void loader.leave(s.mission, () => location.reload());
     });
 
     try {

@@ -231,7 +231,8 @@ void main() {
   float tUp = clamp(vUvY, 0.0, 1.0);
   float heightFade = mix(0.12, 1.0, tUp);
   float floorFade = smoothstep(0.0, 0.30, vWorldY);
-  float bottomFade = smoothstep(0.0, 0.14, tUp);
+  // Läuft zum offenen Ende ganz aus, sonst steht dort eine sichtbare Scheibe
+  float bottomFade = smoothstep(0.0, 0.75, tUp);
 
   // Kameranähe: innerhalb des Kegels unsichtbar, bis 2.5 m weich einblenden
   float dist = length(vViewPos);

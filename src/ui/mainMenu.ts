@@ -27,6 +27,7 @@ import { DEMO, DEMO_HEISTS } from '../edition';
 import { createLegal } from './legal';
 import { getQualityPreset, setQualityLevel, type QualityLevel } from '../render/quality';
 import { cash, esc, type Menu, type MenuEntry, type MenuPage } from './menu';
+import { inExe, quitExe } from './exe';
 import { loader } from './loader';
 import { Coach } from './coach';
 import { createRecords } from './records';
@@ -545,7 +546,7 @@ export function createPages(host: MenuHost) {
       { label: 'Karriere', action: () => menu.push(hub), focus: self, detail: '<h2>Karriere</h2><p>Geld verdienen, Waffen und Ausrüstung kaufen, dein Hauptquartier ausbauen.</p>' },
       { label: 'Einstellungen', action: () => menu.push(settings), focus: self },
       ...(DEMO ? [{ label: 'Vollversion', action: () => desktop?.store?.(), focus: self, detail: `<h2>Vollversion</h2><p>${ALL_HEISTS.length} Überfälle, davon ${ALL_HEISTS.length - DEMO_HEISTS.length} neue: Casino, Bundesreserve, Datenbunker, Grandhotel und mehr. Dazu jeden Tag ein neuer Überfall.</p><p>Dein Spielstand aus der Demo geht mit.</p>${desktop?.store ? '<p>Enter öffnet die Shop-Seite.</p>' : ''}` }] : []),
-      ...(desktop ? [{ label: 'Beenden', action: () => desktop!.quit(), focus: self }] : []),
+      ...(desktop || inExe ? [{ label: 'Beenden', action: () => (desktop ? desktop.quit() : quitExe()), focus: self }] : []),
     ],
   };
   menu.status = () => {

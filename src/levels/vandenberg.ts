@@ -6,7 +6,7 @@ import { vec3 } from '../core/math';
  * Mission 5 „Privatbank Vandenberg“ – Greybox: Direktionsetage einer Privatbank im Hochhaus.
  * Neue Mechaniken: Ausweis klonen (Kartenkloner, geduckt hinter einer Wache) oder bewusstlos abnehmen,
  * Fingerabdruck des Prokuristen für die Biometrie-Schleuse, Tresor nach Zwei-Schlüssel-Regel
- * (zwei Terminals binnen 4,5 s – nur im Sprint). Vertrag: docs/vertrag_m4.md (Abschnitt 7)
+ * (zwei Terminals binnen 4,8 s – nur im Sprint). Vertrag: docs/vertrag_m4.md (Abschnitt 7)
  *
  *   z=14 ┌──────────┬───────┬────┬───────┬──────────┐
  *        │ Büro     │  A  [TRESOR]  B   │ Sicher-  │
@@ -108,11 +108,11 @@ export const VANDENBERG_MISSION: MissionDefinition = {
     },
     {
       id: 'keyA', label: 'Tresorschlüssel A drehen (Ausweis)', pos: vec3(-7.6, 1.2, 4), radius: 2, holdTime: 1, requires: 'badge',
-      effect: { dualKey: { group: 'tresor', window: 4.5 }, open: 'vaultDoor', completes: 'vault' },
+      effect: { dualKey: { group: 'tresor', window: 4.8 }, open: 'vaultDoor', completes: 'vault' },
     },
     {
       id: 'keyB', label: 'Tresorschlüssel B drehen (Ausweis)', pos: vec3(7.6, 1.2, 4), radius: 2, holdTime: 1, requires: 'badge',
-      effect: { dualKey: { group: 'tresor', window: 4.5 }, open: 'vaultDoor', completes: 'vault' },
+      effect: { dualKey: { group: 'tresor', window: 4.8 }, open: 'vaultDoor', completes: 'vault' },
     },
     {
       id: 'monitors', label: 'Kameras abschalten', pos: vec3(14, 1, 12), radius: 2, holdTime: 3,

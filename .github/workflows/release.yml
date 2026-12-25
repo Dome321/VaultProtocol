@@ -40,6 +40,6 @@ jobs:
           $notes = @(
             '**VaultProtocol.exe** herunterladen und doppelklicken (Windows 10/11, 64 Bit). Die Datei ist nicht signiert, SmartScreen kann deshalb warnen: „Weitere Informationen“ > „Trotzdem ausführen“.', '',
             '**VaultProtocol.zip** enthält dasselbe Spiel für den Browser, Anleitung in der `LIESMICH.txt`.', '',
-            'Der Koop funktioniert nur im selben Netzwerk, alle Spieler brauchen dieselbe Version.', '', '**Neu:** Englisch und Deutsch, 30 Erfolge, Überfall des Tages und der Woche, Controller, freie Tastenbelegung, Wiedereinstieg im Koop, eigene Waffennamen. Behoben: doppeltes Tempo im Koop, Fehler in der Werkstatt.', '', 'SHA-256:', '```') + $sums + '```'
+            'Der Koop funktioniert nur im selben Netzwerk, alle Spieler brauchen dieselbe Version.', '', '**Neu:** Neuer Start im Vollbild mit durchgehendem Titelbild, neue Ladebilder für alle Karten, „Beenden“ im Hauptmenü. Keine Stimmen mehr, Rufe und Funk stehen als Text da. Behoben: kaum schaffbares Doppelschloss in der Privatbank, flimmernde Fenster, falsche Lichtkegel, lose Leisten, falsche Tafeltexte.', '', 'SHA-256:', '```') + $sums + '```'
           $notes | Out-File notes.md -Encoding utf8
           gh release create $env:GITHUB_REF_NAME release-public/VaultProtocol.exe release-public/VaultProtocol.zip --title "Vault Protocol $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file notes.md

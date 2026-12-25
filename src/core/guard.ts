@@ -125,8 +125,12 @@ export class Guard {
   private grace = 0;
 
   /** Mit gezogener Waffe angeschrien, bevor der Funkspruch raus ist. Klappt bei jeder Wache nur einmal. */
+  get canIntimidate(): boolean {
+    return !this.surrenderUsed && !this.alarmSent && (this.state === 'alarmed' || this.state === 'suspicious');
+  }
+
   intimidate(seconds: number): boolean {
-    if (this.surrenderUsed || this.alarmSent || (this.state !== 'alarmed' && this.state !== 'suspicious')) return false;
+    if (!this.canIntimidate) return false;
     this.surrenderUsed = true;
     this.surrendered = seconds;
     return true;

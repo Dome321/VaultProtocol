@@ -1743,6 +1743,8 @@ export class HeistSession {
 
   private updateDualKeys(dt: number): void {
     for (const [group, st] of this.dualKeys) {
+      // Wer den anderen Schlüssel schon dreht, war rechtzeitig da: solange steht die Uhr
+      if (this.operatives.some((o) => o.hold.targetId && !st.turned.has(o.hold.targetId) && this.interactables.some((i) => i.id === o.hold.targetId && i.effect.dualKey?.group === group))) continue;
       st.remaining -= dt;
       if (st.remaining > 0) continue;
       this.dualKeys.delete(group);

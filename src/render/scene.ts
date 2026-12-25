@@ -1932,7 +1932,7 @@ export class GreyboxScene {
 
       // ── 3) Sicherheitsraum: Pizzakarton & Thermoskanne auf Pult, Werkzeugkiste + Eimer + Pfütze unter Deckenrohr ─
       const pantry = createSecurityPantrySet();
-      pantry.position.set(11.3, 0.78, 9.7);
+      pantry.position.set(11.5, 0.8, 10.38);
       const secPipe = createCeilingPipe(7.6, 0.08, true);
       secPipe.position.set(10.5, 2.86, 10.6);
       const secClutter = createUtilityClutter();
@@ -1990,7 +1990,7 @@ export class GreyboxScene {
       const planterA = createPlanterBox(1.05);
       planterA.position.set(-17.1, 0, -11.1);
       const planterB = createPlanterBox(1.05);
-      planterB.position.set(17.1, 0, -11.1);
+      planterB.position.set(17.45, 0, -11.1);
       const wb = createWhiteboard('SICHERHEITSDIENST · SCHICHTPLAN');
       wb.position.set(14.5, 1.72, -11.78);
       const clutter = createUtilityClutter();

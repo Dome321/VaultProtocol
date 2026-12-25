@@ -31,7 +31,7 @@ Die EXE öffnet das Spiel in einem eigenen Fenster (über Edge oder Chrome) und 
 | W A S D, Maus | laufen, umsehen |
 | Umschalt, C, Leertaste | rennen, ducken, springen |
 | F | benutzen, halten für längere Aktionen |
-| 1 bis 6, Mausrad | Hände, Waffen, Messer |
+| 1 bis 4, Mausrad | Hände, Waffen, Messer |
 | R, Q | nachladen, drohen |
 | G | Beutetasche ablegen |
 | B | Hilfen (Pfeile und Tipps) ein und aus |

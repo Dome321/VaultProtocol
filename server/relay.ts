@@ -16,10 +16,14 @@ if (!existsSync(join(root, 'index.html'))) {
   process.exit(1);
 }
 
+/** Gestartet von VaultProtocol.exe: Fortschritt auf der Ausgabe melden und mit dem Startprogramm enden. */
+const starter = process.env.VAULT_START === '1';
+if (starter) process.stdin.on('end', () => process.exit(0)).on('error', () => process.exit(0)).resume();
+
 let host: GameHost;
 try {
   // Passwort vorab setzen geht auch: PASSWORT=… vor dem Start; sonst im Admin-Menü der Lobby
-  host = await startHost({ root, port, bans: resolve(import.meta.dirname, 'gesperrt.json'), password: process.env.PASSWORT ?? null, warn: (de, en) => console.error(say(de, en)) });
+  host = await startHost({ root, port, bans: resolve(import.meta.dirname, 'gesperrt.json'), password: process.env.PASSWORT ?? null, warn: (de, en) => console.error(say(de, en)), signal: starter ? (what, value) => console.log(`@${what} ${value.replace(/[^0-9.]/g, '')}`) : undefined });
 } catch (e) {
   console.error((e as NodeJS.ErrnoException).code === 'EADDRINUSE' ? say(`\n  Port ${port} ist belegt – läuft das Spiel schon in einem anderen Fenster?\n`, `\n  Port ${port} is in use. Is the game already running in another window?\n`) : e);
   process.exit(1);

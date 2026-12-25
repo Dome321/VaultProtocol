@@ -207,7 +207,7 @@ const MISSION_LAYOUTS: Record<string, MissionDecorLayout> = {
       { kind: 'coffeeMachine', x: 21.4, y: 0, z: -8.6, ry: -Math.PI / 2 },
       { kind: 'rollingCart', x: -10.75, y: 0, z: 9.6, ry: 0.15 },
       { kind: 'printer', x: 21.3, y: 0, z: -7.2, ry: -Math.PI / 2 },
-      { kind: 'plantC', x: -17.1, y: 0, z: -10.9 },
+      { kind: 'plantC', x: -17.35, y: 0, z: -10.9 },
     ],
   },
   'm07-mirage': {
@@ -241,7 +241,6 @@ const MISSION_LAYOUTS: Record<string, MissionDecorLayout> = {
       { kind: 'stanchion', x: -16.85, y: 0, z: -4.5, ry: Math.PI / 2, stanchionLength: 2.1, brassPost: true },
       { kind: 'armchairSlate', x: -6.5, y: 0, z: 10.9, ry: Math.PI },
       { kind: 'plantA', x: -17.1, y: 0, z: 11.1 },
-      { kind: 'plantC', x: 17.1, y: 0, z: -11.1 },
       { kind: 'coatRack', x: 17.1, y: 0, z: -9.2 },
       { kind: 'rollingCart', x: -17.2, y: 0, z: 8.2, ry: 0.25 },
     ],

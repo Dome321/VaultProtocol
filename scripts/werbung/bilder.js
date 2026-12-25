@@ -17,6 +17,8 @@ async (page) => {
     ['steam_main_1232x706', 1232, 706, { ...wide, fov: 27, shift: [0, -0.1] }, 'bottom', 150],
     ['steam_vertical_748x896', 748, 896, { ...tall, shift: [0, -0.17] }, 'stack', 158],
     ['steam_library_600x900', 600, 900, { ...tall, fov: 38, shift: [0, -0.17] }, 'stack', 142],
+    // Titelbild beim Start (public/start.jpg): Platz für Schriftzug und Balken unten links
+    ['start_2560x1440', 2560, 1440, { ...wide, fov: 33, shift: [0.17, -0.03] }, 'none', 0],
     ['steam_library_hero_3840x1240', 3840, 1240, { ...wide, fov: 23, shift: [0.16, 0] }, 'none', 0],
     ['steam_page_background_1438x810', 1438, 810, { ...wide, fov: 30 }, 'none', 0],
     ['crazygames_1920x1080', 1920, 1080, { ...wide, fov: 27, shift: [0, -0.1] }, 'bottom', 230],
